@@ -4,6 +4,7 @@ import com.harmonia.devicetest.Console;
 import com.harmonia.devicetest.DeviceTest;
 import com.harmonia.devicetest.TestContext;
 import com.harmonia.devicetest.TestReport;
+import com.harmonia.wavestation.device.WavestationDevice;
 import com.harmonia.wavestation.model.Dumps;
 import com.harmonia.wavestation.model.Patch;
 import com.harmonia.wavestation.sysex.WavestationBank;
@@ -29,7 +30,8 @@ public class T08WritePatch implements DeviceTest {
     @Override
     public String purpose() {
         return "Sauvegarde un emplacement RAM, y écrit une copie renommée « " + TEST_NAME + " », la relit, puis "
-                + "restaure l'original. Vérifie les commandes Patch Write et les accusés Write Complete.";
+                + "restaure l'original. Vérifie la commande Patch Write par relecture (le SR ne renvoie pas toujours "
+                + "l'accusé Write Complete).";
     }
 
     @Override
@@ -61,11 +63,17 @@ public class T08WritePatch implements DeviceTest {
         copy.setName(TEST_NAME);
 
         ctx.console().step("Si le SR demande une confirmation pendant l'écriture, appuyez sur +1/YES.");
-        if (!ctx.succeeds(ctx.device().sendDump(Dumps.encodePatch(copy, ch, bank, number)), "envoi de la copie renommée")
-                || !ctx.succeeds(ctx.device().writePatch(bank, number), "écriture dans " + label + " (Write Complete)")) {
+        if (!ctx.succeeds(ctx.device().sendDump(Dumps.encodePatch(copy, ch, bank, number)), "envoi de la copie renommée")) {
             ctx.console().info("  L'original n'a pas été modifié ; sauvegarde gardée dans le rapport.");
             return;
         }
+        WavestationDevice.WriteAck ack = ctx.await(ctx.device().writePatch(bank, number), "écriture dans " + label);
+        if (ack == null) {
+            ctx.console().info("  Sauvegarde de l'original gardée dans le rapport.");
+            return;
+        }
+        ctx.entry().note("Réponse du SR à Patch Write : " + (ack == WavestationDevice.WriteAck.CONFIRMED
+                ? "Write Complete" : "aucune (écriture vérifiée par relecture)"));
         byte[] reread = ctx.await(ctx.device().requestPatch(bank, number), "relecture de " + label);
         if (reread != null) {
             ctx.check("le patch relu s'appelle « " + TEST_NAME + " »",
@@ -73,7 +81,7 @@ public class T08WritePatch implements DeviceTest {
         }
 
         ctx.succeeds(ctx.device().sendDump(original), "renvoi de l'original");
-        ctx.succeeds(ctx.device().writePatch(bank, number), "restauration de " + label);
+        ctx.await(ctx.device().writePatch(bank, number), "restauration de " + label);
         byte[] restored = ctx.await(ctx.device().requestPatch(bank, number), "relecture après restauration");
         if (restored != null) {
             ctx.check("l'original « " + originalName + " » est restauré",

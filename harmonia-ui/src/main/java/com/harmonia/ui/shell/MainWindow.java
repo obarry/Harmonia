@@ -12,6 +12,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 import javax.swing.AbstractAction;
@@ -151,7 +152,10 @@ public class MainWindow extends JFrame {
             @Override
             public void message(MidiConnection.Direction direction, byte[] message) {
                 logMidi(direction, message);
-                if (direction == MidiConnection.Direction.IN && isPerformanceChange(message)) {
+                if (direction == MidiConnection.Direction.IN
+                        && WavestationSysex.isType(message, MessageType.PERFORMANCE_DUMP)) {
+                    performanceDumpReceived(message);
+                } else if (direction == MidiConnection.Direction.IN && isPerformanceChange(message)) {
                     device().ifPresent(WavestationDevice::forgetEditContext);
                     SwingUtilities.invokeLater(() -> followDevice(message));
                 } else if (direction == MidiConnection.Direction.IN && changesEditContext(message)) {
@@ -479,22 +483,76 @@ public class MainWindow extends JFrame {
         return new Performance(perf.toBytes());
     }
 
-    /** After a Write: the written location is read back, so that the copy stays aligned. */
+    /**
+     * After a Write: the written location is read back, so that the copy stays aligned, and its
+     * name is shown as the proof that the write happened (the SR does not confirm writes).
+     */
     private void readBack(WavestationBank bank, int number, boolean patch) {
         if (device().isEmpty()) {
             return;
         }
-        if (patch) {
-            device().get().requestPatch(bank, number).thenAccept(d -> {
-                library.putPatch(bank, number, Dumps.decodePatch(d));
+        String reference = itemId(bank.label(), number);
+        String activity = "readback:" + reference;
+        statusBar.startActivity(activity, "Relecture de " + reference);
+        CompletableFuture<String> name = patch
+                ? device().get().requestPatch(bank, number).thenApply(d -> {
+                    Patch p = Dumps.decodePatch(d);
+                    library.putPatch(bank, number, p);
+                    return p.getName();
+                })
+                : device().get().requestPerformance(bank, number).thenApply(d -> {
+                    Performance p = Dumps.decodePerformance(d);
+                    library.putPerformance(bank, number, p);
+                    return p.getName();
+                });
+        name.whenComplete((n, error) -> {
+            if (error == null) {
                 store.save(library, bank);
+            }
+            SwingUtilities.invokeLater(() -> {
+                statusBar.endActivity(activity);
+                if (error != null) {
+                    reportError("Relecture de " + reference, error);
+                } else {
+                    monitor.log(Direction.INFO, "Relu : " + reference + " « " + n.trim() + " »");
+                }
             });
-        } else {
-            device().get().requestPerformance(bank, number).thenAccept(d -> {
-                library.putPerformance(bank, number, Dumps.decodePerformance(d));
-                store.save(library, bank);
-            });
+        });
+    }
+
+    /**
+     * A single performance dump received from the device. Besides the answers to our requests,
+     * the SR sends the performance it has just loaded when its performance is changed from the
+     * front panel (test T09): it is the content of that memory location, so the copy is updated
+     * for free, and the performance editor shows it if it is the one displayed. MIDI thread.
+     */
+    private void performanceDumpReceived(byte[] dump) {
+        Optional<WavestationBank> bank = WavestationSysex.bank(dump);
+        int number = WavestationSysex.number(dump);
+        if (!WavestationSysex.isValidDump(dump) || bank.isEmpty() || number < 0
+                || number >= WavestationBank.PERFORMANCES) {
+            return;
         }
+        Performance perf;
+        try {
+            perf = Dumps.decodePerformance(dump);
+        } catch (RuntimeException e) {
+            return;
+        }
+        library.putPerformance(bank.get(), number, perf);
+        try {
+            store.save(library, bank.get());
+        } catch (RuntimeException e) {
+            // saved again at the end of the session
+        }
+        SwingUtilities.invokeLater(() -> {
+            if (bank.get().label().equals(performanceBank) && number == performanceNumber) {
+                performanceName = perf.getName();
+                performanceEditor.showPerformance(itemId(performanceBank, performanceNumber), editableCopy(perf));
+                updateBreadcrumb();
+                updateLcd(null);
+            }
+        });
     }
 
     /** Last Bank Select (controller 32) received from the device, for {@link #followDevice}. */
@@ -701,12 +759,15 @@ public class MainWindow extends JFrame {
         if (answer != JOptionPane.OK_OPTION) {
             return;
         }
-        device().get().writePatch(bank, patchNumber).whenComplete((ok, error) -> SwingUtilities.invokeLater(() -> {
+        int number = patchNumber;
+        device().get().writePatch(bank, number).whenComplete((ack, error) -> SwingUtilities.invokeLater(() -> {
             if (error != null) {
                 reportError("Write", error);
             } else {
-                monitor.log(Direction.INFO, "Écrit dans " + target + " (Write Complete)");
-                readBack(bank, patchNumber, true);
+                monitor.log(Direction.INFO, ack == WavestationDevice.WriteAck.CONFIRMED
+                        ? "Écrit dans " + target + " (Write Complete)"
+                        : "Write envoyé pour " + target + " : le SR ne confirme pas, l'emplacement est relu");
+                readBack(bank, number, true);
                 modified = false;
                 frontPanel.setLed(FrontPanel.Button.WRITE_COMPARE, false);
                 updateStatus();

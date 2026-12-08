@@ -1,6 +1,8 @@
 package com.harmonia.wavestation.device;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 
 import com.harmonia.midi.DeviceIdentity;
@@ -185,27 +187,53 @@ public class WavestationDevice {
         });
     }
 
-    /** Writes the patch edit buffer to memory and waits for Write Complete / Write Error. */
-    public CompletableFuture<Void> writePatch(WavestationBank bank, int number) {
+    /** What the device answered to a write command. */
+    public enum WriteAck {
+        /** Write Complete received. */
+        CONFIRMED,
+        /**
+         * No answer: the SR tested so far writes without sending Write Complete (test T08), so
+         * silence is not an error. The caller checks the result by reading the location back.
+         */
+        NO_ANSWER
+    }
+
+    /** Wait for Write Complete / Write Error before concluding that the device does not answer. */
+    static final long WRITE_ACK_TIMEOUT_MS = 2000;
+
+    /**
+     * Writes the patch edit buffer to memory. Fails only if the device reports Write Error (memory
+     * protect on); without an answer the result is {@link WriteAck#NO_ANSWER}.
+     */
+    public CompletableFuture<WriteAck> writePatch(WavestationBank bank, int number) {
         return write(WavestationSysex.patchWrite(channel, bank, number), bank);
     }
 
-    /** Writes the performance edit buffer to memory and waits for Write Complete / Write Error. */
-    public CompletableFuture<Void> writePerformance(WavestationBank bank, int number) {
+    /** Writes the performance edit buffer to memory; same answers as {@link #writePatch}. */
+    public CompletableFuture<WriteAck> writePerformance(WavestationBank bank, int number) {
         return write(WavestationSysex.performanceWrite(channel, bank, number), bank);
     }
 
-    private CompletableFuture<Void> write(byte[] command, WavestationBank bank) {
+    private CompletableFuture<WriteAck> write(byte[] command, WavestationBank bank) {
         if (!bank.isWritable()) {
             return CompletableFuture.failedFuture(new DeviceException(bank.label() + " is a ROM bank"));
         }
         CompletableFuture<byte[]> ack = requests.expect(status(MessageType.WRITE_COMPLETE, MessageType.WRITE_ERROR),
-                DEFAULT_TIMEOUT_MS);
+                WRITE_ACK_TIMEOUT_MS);
         queue.send(command, PAUSE_AFTER_DUMP_MS);
-        return ack.thenAccept(m -> {
+        return ack.handle((m, error) -> {
+            if (error != null) {
+                Throwable cause = error instanceof CompletionException && error.getCause() != null
+                        ? error.getCause() : error;
+                if (cause instanceof TimeoutException) {
+                    return WriteAck.NO_ANSWER;
+                }
+                throw error instanceof RuntimeException r ? r : new CompletionException(error);
+            }
             if (WavestationSysex.isType(m, MessageType.WRITE_ERROR)) {
                 throw new DeviceException("the device refused to write (memory protect on?)");
             }
+            return WriteAck.CONFIRMED;
         });
     }
 

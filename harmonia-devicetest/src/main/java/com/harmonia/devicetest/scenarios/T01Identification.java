@@ -36,7 +36,9 @@ public class T01Identification implements DeviceTest {
         ctx.check("le membre de la famille est le SR (02)", id.member() == WavestationSysex.MEMBER_SR);
         ctx.check("le canal répondu (" + (id.channel() + 1) + ") est celui de la connexion ("
                 + (ctx.device().getChannel() + 1) + ")", id.channel() == ctx.device().getChannel());
-        ctx.console().step("Au démarrage, le SR affiche sa version système (ou page MIDI/GLOBAL › GLOBAL).");
-        ctx.ask("La version affichée par le SR correspond-elle à " + id.versionText() + " ?");
+        ctx.console().step("Le SR n'affiche sa version qu'à la mise sous tension, sur le tout premier écran. Pour la "
+                + "vérifier : éteignez le SR, rallumez-le et lisez cet écran avant qu'il passe à la performance. "
+                + "Sinon, répondez ? (je ne sais pas).");
+        ctx.ask("L'écran de démarrage du SR indique-t-il la version " + id.versionText() + " ?");
     }
 }
