@@ -55,7 +55,8 @@ What works with the device today:
 |--------|--------------|
 | Turn a knob | The parameter is sent to the SR edit buffer in real time (SysEx parameter change), for the part whose patch is open |
 | Select a performance or a patch | Read from the SR and shown: the 8 parts and the effects of a performance, the values of a patch |
-| Edit a part (Performance page) | Level, effect bus, transposition, detune, delay, key and velocity zones, voice and play modes: sent to the SR in real time (the part is selected first with CURRENT_PART) |
+| Edit a part (Performance page) | Patch played, level, effect bus, transposition, detune, delay, key and velocity zones, voice and play modes: sent to the SR in real time (the part is selected first with CURRENT_PART) |
+| Zone map (Performance page) | One bar per part over the 128 notes: splits and layers at a glance; drag the ends of a bar to change its key zone; notes played on the master keyboard are lit |
 | First connection | Harmonia reads the whole memory of the SR in the background (about 4 min; RAM banks first), with a discreet progress text in the status bar. Each bank is saved on disk as soon as it is read |
 | Next starts | The copy saved on disk (`~/.harmonia/library/`, one standard `.syx` file per bank) is loaded at once: browsing performances and patches no longer asks the SR anything |
 | **Relire** / **Tout relire** (Librarian) | Reads the current bank, or every bank, again from the SR: useful if the SR was changed without Harmonia |

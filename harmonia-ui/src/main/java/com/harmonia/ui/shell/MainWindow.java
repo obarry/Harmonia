@@ -123,7 +123,13 @@ public class MainWindow extends JFrame {
                 currentPart = part.getNumber();
                 updateBreadcrumb();
             }
+
+            @Override
+            public void patchChanged(Part part, WavestationBank bank, int number) {
+                onPartPatchChanged(part, bank, number);
+            }
         });
+        performanceEditor.setPatchNames(bank -> library.patchNames(bank).orElse(List.of()));
         librarian.setNameSource(this::namesFromLibrary);
         library.addListener(bank -> SwingUtilities.invokeLater(() -> {
             librarian.refresh();
@@ -168,7 +174,10 @@ public class MainWindow extends JFrame {
             public void keyboard(byte[] message) {
                 // Light the on-screen keys played on the master keyboard (notes only)
                 if (PianoKeyboard.affectsKeys(message)) {
-                    SwingUtilities.invokeLater(() -> keyboardPanel.getKeyboard().showMidi(message));
+                    SwingUtilities.invokeLater(() -> {
+                        keyboardPanel.getKeyboard().showMidi(message);
+                        showNoteOnZones(message);
+                    });
                 }
             }
         });
@@ -822,18 +831,48 @@ public class MainWindow extends JFrame {
         frontPanel.setLed(FrontPanel.Button.WRITE_COMPARE, true);
         updateStatus();
         frontPanel.getLcd().setLine2(("P" + part.getNumber() + " " + field.label() + ":" + field.format(value)));
+        sendPartParameter(part.getNumber(), field.parameter(), value);
+    }
+
+    /**
+     * Another patch chosen for a part: PART_PATCH_BANK (SysEx bank number) then PART_PATCH_NUM,
+     * as Edisyn does.
+     */
+    private void onPartPatchChanged(Part part, WavestationBank bank, int number) {
+        currentPart = part.getNumber();
+        modified = true;
+        frontPanel.setLed(FrontPanel.Button.WRITE_COMPARE, true);
+        updateStatus();
+        String name = partPatchName(part);
+        frontPanel.getLcd().setLine2("P" + part.getNumber() + " " + part.patchReference() + (name != null ? " " + name : ""));
+        sendPartParameter(part.getNumber(), Parameter.PART_PATCH_BANK, bank.sysexNumber());
+        sendPartParameter(part.getNumber(), Parameter.PART_PATCH_NUM, number);
+    }
+
+    /** Sends a part parameter (after CURRENT_PART), or shows it as simulated without a device. */
+    private void sendPartParameter(int part, Parameter parameter, int value) {
         if (!navigationBar.isLiveEdit()) {
             return;
         }
         if (device().isPresent()) {
-            device().get().setPartParameter(part.getNumber(), field.parameter(), value);
+            device().get().setPartParameter(part, parameter, value);
         } else {
-            byte[] m = WavestationSysex.parameterChange(channel(), field.parameter().number(),
-                    WavestationSysex.signed(value));
-            monitor.logCoalesced("param:" + field.parameter().number() + "@" + part.getNumber(), Direction.OUT,
-                    MidiBytes.toHex(m) + "  " + field.parameter().officialName() + " · part " + part.getNumber()
-                            + " (simulé)");
+            byte[] m = WavestationSysex.parameterChange(channel(), parameter.number(), WavestationSysex.signed(value));
+            monitor.logCoalesced("param:" + parameter.number() + "@" + part, Direction.OUT,
+                    MidiBytes.toHex(m) + "  " + parameter.officialName() + " · part " + part + " (simulé)");
             frontPanel.getMidiLed().flash();
+        }
+    }
+
+    /** Notes of the master keyboard on the zone map of the performance editor. */
+    private void showNoteOnZones(byte[] m) {
+        int type = m[0] & 0xF0;
+        if (type == 0x90 || type == 0x80) {
+            performanceEditor.showNote(m[1] & 0x7F, type == 0x90 && m[2] != 0);
+        } else if (type == 0xB0) {
+            for (int n = 0; n < 128; n++) {
+                performanceEditor.showNote(n, false);
+            }
         }
     }
 
