@@ -85,7 +85,7 @@ class WavestationDeviceTest {
 
     @Test
     void writeToRomIsRefusedWithoutSendingAnything() throws Exception {
-        CompletableFuture<Void> f = device.writePatch(WavestationBank.ROM4, 0);
+        CompletableFuture<WavestationDevice.WriteAck> f = device.writePatch(WavestationBank.ROM4, 0);
         assertTrue(f.isCompletedExceptionally());
         Thread.sleep(50);
         assertEquals(0, sent.size());
@@ -93,11 +93,26 @@ class WavestationDeviceTest {
 
     @Test
     void writeWaitsForWriteComplete() throws Exception {
-        CompletableFuture<Void> f = device.writePatch(WavestationBank.RAM1, 5);
+        CompletableFuture<WavestationDevice.WriteAck> f = device.writePatch(WavestationBank.RAM1, 5);
         device.onSysex(status(MessageType.WRITE_COMPLETE));
-        f.get(1, TimeUnit.SECONDS);
+        assertEquals(WavestationDevice.WriteAck.CONFIRMED, f.get(1, TimeUnit.SECONDS));
         assertTrue(queue.awaitEmpty(2000));
         assertArrayEquals(WavestationSysex.patchWrite(0, WavestationBank.RAM1, 5), sent.get(0));
+    }
+
+    @Test
+    void writeWithoutAnswerIsNotAnError() throws Exception {
+        CompletableFuture<WavestationDevice.WriteAck> f = device.writePerformance(WavestationBank.RAM2, 7);
+        assertEquals(WavestationDevice.WriteAck.NO_ANSWER,
+                f.get(WavestationDevice.WRITE_ACK_TIMEOUT_MS + 1000, TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    void writeErrorFails() {
+        CompletableFuture<WavestationDevice.WriteAck> f = device.writePatch(WavestationBank.RAM1, 5);
+        device.onSysex(status(MessageType.WRITE_ERROR));
+        ExecutionException e = assertThrows(ExecutionException.class, () -> f.get(1, TimeUnit.SECONDS));
+        assertInstanceOf(WavestationDevice.DeviceException.class, e.getCause());
     }
 
     @Test

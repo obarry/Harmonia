@@ -58,6 +58,19 @@ public class T04PatchValues implements DeviceTest {
         ctx.console().step("Page WAVES : avec haut / bas, parcourez les ondes et comparez la source et l'accord.");
         ctx.ask("Les sources (onde PCM ou wave sequence) et l'accord des ondes correspondent-ils ?");
 
+        if (patch.getWaveCount() > 1 && isCentred(patch)) {
+            ctx.show(Texts.mixEnvelope(patch));
+            ctx.console().info("  Les 5 points du vector mix de ce patch sont au centre : la comparaison ne prouverait "
+                    + "rien. Choisissez un patch à 4 ondes dont le son évolue (mix en mouvement), page MIX ENV.");
+            String ref = ctx.console().text("Patch à vérifier (banque:numéro, Entrée pour passer)", "");
+            Patch other = ref.isEmpty() ? null : readPatch(ctx, ref);
+            if (other == null) {
+                ctx.entry().note("Vector mix non vérifié : tous les points du patch sont au centre");
+                return;
+            }
+            patch = other;
+            ctx.console().step("Sur le SR : ouvrez ce patch (« " + patch.getName() + " »), niveau Edit Patch.");
+        }
         if (patch.getWaveCount() > 1) {
             ctx.show(Texts.mixEnvelope(patch));
             ctx.console().step("Page MIX ENV : avec haut / bas, parcourez les points 0 à 4 et comparez AC / BD.");
@@ -66,5 +79,37 @@ public class T04PatchValues implements DeviceTest {
         } else {
             ctx.console().info("  Patch à une onde : pas de vector mix à comparer.");
         }
+    }
+
+    /** True if the 5 points of the mix envelope are all at the centre (equal mix). */
+    private static boolean isCentred(Patch patch) {
+        for (int i = 0; i < 5; i++) {
+            if (patch.getMixAc(i) != 0 || patch.getMixBd(i) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Reads the patch "BANK:nn" typed by the tester, or null. */
+    private Patch readPatch(TestContext ctx, String ref) {
+        String[] parts = ref.split(":");
+        WavestationBank bank = WavestationBank.fromLabel(parts[0].trim().toUpperCase()).orElse(null);
+        int number;
+        try {
+            number = Integer.parseInt(parts.length > 1 ? parts[1].trim() : "");
+        } catch (NumberFormatException e) {
+            number = -1;
+        }
+        if (bank == null || number < 0 || number >= WavestationBank.PATCHES) {
+            ctx.console().info("  Référence non reconnue : " + ref);
+            return null;
+        }
+        byte[] dump = ctx.await(ctx.device().requestPatch(bank, number), "lecture du patch " + ref);
+        if (dump == null) {
+            return null;
+        }
+        ctx.saveDump(id() + "-patch-" + bank.label() + "-" + number + ".syx", dump, "dump du patch (vector mix)");
+        return Dumps.decodePatch(dump);
     }
 }
