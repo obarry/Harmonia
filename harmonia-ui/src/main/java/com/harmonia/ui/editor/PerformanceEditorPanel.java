@@ -16,9 +16,11 @@ import java.util.function.Function;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -31,10 +33,12 @@ import com.harmonia.ui.theme.HarmoniaColors;
 import com.harmonia.ui.theme.HarmoniaLaf;
 import com.harmonia.ui.widget.Knob;
 import com.harmonia.ui.widget.SectionPanel;
+import com.harmonia.ui.widget.ZoneMap;
 import com.harmonia.wavestation.model.Part;
 import com.harmonia.wavestation.model.PartField;
 import com.harmonia.wavestation.model.Performance;
 import com.harmonia.wavestation.model.PerformanceEffects;
+import com.harmonia.wavestation.sysex.WavestationBank;
 
 /**
  * Performance editor: the 8 parts in a table, and the settings of the selected part (level,
@@ -52,6 +56,10 @@ public class PerformanceEditorPanel extends JPanel implements EditorView {
 
         /** A part has been selected (it becomes the current part of the device). */
         default void partSelected(Part part) {
+        }
+
+        /** The patch played by a part has changed (already applied to the part). */
+        default void patchChanged(Part part, WavestationBank bank, int number) {
         }
     }
 
@@ -77,6 +85,11 @@ public class PerformanceEditorPanel extends JPanel implements EditorView {
     private final Map<PartField, Knob> knobs = new EnumMap<>(PartField.class);
     private final Map<PartField, JComboBox<String>> choices = new EnumMap<>(PartField.class);
     private final JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
+    private final ZoneMap zoneMap = new ZoneMap();
+    private final JComboBox<WavestationBank> bankChoice = new JComboBox<>(WavestationBank.values());
+    private final JComboBox<String> patchChoice = new JComboBox<>();
+    /** Names of the patches of a bank (null where unknown), from the library. */
+    private Function<WavestationBank, List<String>> patchNames = bank -> List.of();
     private final Function<Part, String> patchName;
     private PartListener listener = (part, field, value) -> { };
     private Performance performance;
@@ -145,7 +158,24 @@ public class PerformanceEditorPanel extends JPanel implements EditorView {
 
         content.setOpaque(false);
         content.add(header, BorderLayout.NORTH);
-        content.add(scroll, BorderLayout.CENTER);
+        zoneMap.setListener(new ZoneMap.Listener() {
+            @Override
+            public void partClicked(int part) {
+                selectRow(part - 1);
+            }
+
+            @Override
+            public void keyZoneChanged(int part, int lowKey, int highKey) {
+                selectRow(part - 1);
+                edit(PartField.LOW_KEY, lowKey);
+                edit(PartField.HIGH_KEY, highKey);
+            }
+        });
+        JPanel middle = new JPanel(new BorderLayout(0, 8));
+        middle.setOpaque(false);
+        middle.add(scroll, BorderLayout.CENTER);
+        middle.add(zoneMap, BorderLayout.SOUTH);
+        content.add(middle, BorderLayout.CENTER);
         content.add(createPartEditor(), BorderLayout.SOUTH);
         section.getContent().add(empty, BorderLayout.CENTER);
         add(section, BorderLayout.CENTER);
@@ -191,12 +221,44 @@ public class PerformanceEditorPanel extends JPanel implements EditorView {
                 + "Les réglages sont envoyés au SR en temps réel.");
         hint.setForeground(HarmoniaColors.TEXT_FAINT);
 
+        bankChoice.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                    boolean isSelected, boolean cellHasFocus) {
+                return super.getListCellRendererComponent(list, value instanceof WavestationBank b ? b.label() : value,
+                        index, isSelected, cellHasFocus);
+            }
+        });
+        bankChoice.setToolTipText("Banque du patch joué par la part (PART_PATCH_BANK)");
+        patchChoice.setToolTipText("Patch joué par la part (PART_PATCH_NUM)");
+        patchChoice.setPrototypeDisplayValue("00  WWWWWWWWWWWWWWWW");
+        bankChoice.addActionListener(e -> {
+            if (!updating) {
+                fillPatchChoice((WavestationBank) bankChoice.getSelectedItem());
+                patchPicked();
+            }
+        });
+        patchChoice.addActionListener(e -> {
+            if (!updating) {
+                patchPicked();
+            }
+        });
+        JPanel head = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        head.setOpaque(false);
+        head.add(partTitle);
+        head.add(Box.createHorizontalStrut(12));
+        JLabel patchLabel = new JLabel("Patch :");
+        patchLabel.setForeground(HarmoniaColors.TEXT_DIM);
+        head.add(patchLabel);
+        head.add(bankChoice);
+        head.add(patchChoice);
+
         JPanel editor = new JPanel(new BorderLayout(0, 6));
         editor.setOpaque(false);
         editor.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, HarmoniaColors.PANEL.brighter()),
                 BorderFactory.createEmptyBorder(10, 2, 0, 0)));
-        editor.add(partTitle, BorderLayout.NORTH);
+        editor.add(head, BorderLayout.NORTH);
         editor.add(controls, BorderLayout.CENTER);
         editor.add(hint, BorderLayout.SOUTH);
         return editor;
@@ -219,6 +281,73 @@ public class PerformanceEditorPanel extends JPanel implements EditorView {
         this.listener = listener;
     }
 
+    /** Where the patch names come from, for the patch list of a part (null entries: unknown). */
+    public void setPatchNames(Function<WavestationBank, List<String>> patchNames) {
+        this.patchNames = patchNames;
+    }
+
+    private void fillPatchChoice(WavestationBank bank) {
+        boolean was = updating;
+        updating = true;
+        try {
+            int index = Math.max(0, patchChoice.getSelectedIndex());
+            patchChoice.removeAllItems();
+            List<String> names = bank == null ? List.of() : patchNames.apply(bank);
+            for (int i = 0; i < WavestationBank.PATCHES; i++) {
+                String name = names != null && i < names.size() && names.get(i) != null ? names.get(i).trim() : "";
+                patchChoice.addItem(String.format("%02d  %s", i, name));
+            }
+            patchChoice.setSelectedIndex(Math.min(index, WavestationBank.PATCHES - 1));
+        } finally {
+            updating = was;
+        }
+    }
+
+    /** The user chose a bank or a patch for the selected part. */
+    private void patchPicked() {
+        WavestationBank bank = (WavestationBank) bankChoice.getSelectedItem();
+        int number = patchChoice.getSelectedIndex();
+        if (selected == null || !selected.isUsed() || bank == null || number < 0
+                || (bank == selected.getBank() && number == selected.getPatchNumber())) {
+            return;
+        }
+        selected.setPatch(bank, number);
+        int row = selected.getNumber() - 1;
+        model.fireTableRowsUpdated(row, row);
+        updatePartTitle();
+        updateZones();
+        listener.patchChanged(selected, bank, number);
+    }
+
+    /** Chooses the patch of the selected part as if the user had done it (for tests). */
+    void pickPatch(WavestationBank bank, int number) {
+        bankChoice.setSelectedItem(bank);
+        patchChoice.setSelectedIndex(number);
+    }
+
+    /** Bars of the zone map: the used parts. */
+    private void updateZones() {
+        List<ZoneMap.Zone> zones = new java.util.ArrayList<>();
+        for (Part p : model.parts) {
+            if (p.isUsed()) {
+                String name = patchName.apply(p);
+                zones.add(new ZoneMap.Zone(p.getNumber(), name != null ? name : p.patchReference(), p.getLowKey(),
+                        p.getHighKey(), p.getLowVelocity(), p.getHighVelocity()));
+            }
+        }
+        zoneMap.setZones(zones);
+        zoneMap.setSelectedPart(selected != null ? selected.getNumber() : -1);
+    }
+
+    /** Lights a note played on the master keyboard on the zone map. */
+    public void showNote(int note, boolean on) {
+        zoneMap.setNoteActive(note, on);
+    }
+
+    ZoneMap zoneMap() {
+        return zoneMap;
+    }
+
     @Override
     public JComponent component() {
         return this;
@@ -236,6 +365,7 @@ public class PerformanceEditorPanel extends JPanel implements EditorView {
             PerformanceEffects fx = perf.getEffects();
             effects.setText("Effets :  " + fx.summary());
             model.setParts(perf.getParts());
+            updateZones();
             int first = 0;
             for (int i = 0; i < model.parts.size(); i++) {
                 if (model.parts.get(i).isUsed()) {
@@ -260,7 +390,16 @@ public class PerformanceEditorPanel extends JPanel implements EditorView {
         model.fireTableRowsUpdated(0, Math.max(0, model.getRowCount() - 1));
         if (selected != null) {
             updatePartTitle();
+            if (selected.isUsed()) {
+                updating = true;
+                try {
+                    fillPatchChoice(selected.getBank());
+                } finally {
+                    updating = false;
+                }
+            }
         }
+        updateZones();
     }
 
     private void selectPart(Part part) {
@@ -284,8 +423,16 @@ public class PerformanceEditorPanel extends JPanel implements EditorView {
                     e.getValue().setSelectedIndex(f.clamp(part.get(f)) - f.min());
                 }
             }
+            bankChoice.setEnabled(used);
+            patchChoice.setEnabled(used);
+            if (used) {
+                bankChoice.setSelectedItem(part.getBank());
+                fillPatchChoice(part.getBank());
+                patchChoice.setSelectedIndex(part.getPatchNumber());
+            }
             updateUnisonControls();
             updatePartTitle();
+            zoneMap.setSelectedPart(part != null ? part.getNumber() : -1);
         } finally {
             updating = false;
         }
@@ -322,6 +469,10 @@ public class PerformanceEditorPanel extends JPanel implements EditorView {
         model.fireTableRowsUpdated(row, row);
         if (field == PartField.VOICE_MODE) {
             updateUnisonControls();
+        }
+        if (field == PartField.LOW_KEY || field == PartField.HIGH_KEY || field == PartField.LOW_VELOCITY
+                || field == PartField.HIGH_VELOCITY) {
+            updateZones();
         }
         listener.partChanged(selected, field, selected.get(field));
     }

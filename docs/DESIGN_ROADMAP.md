@@ -420,7 +420,9 @@ On fait la migration **maintenant** : avant d'ajouter des dépendances (FlatLaf,
 ### Phase 7 – Performances, Effets, Multisets *(v0.7)*
 
 - [x] 8 parts : niveau, bus d'effet, transposition, désaccord, délai, zones clavier et vélocité, modes de voix et de jeu, priorité ; envoyés en temps réel.
-- [ ] Choix du patch de chaque part, ajout et suppression de parts, vue graphique des splits et layers.
+- [x] Choix du patch de chaque part (banque + patch, noms tirés de la copie locale), envoyé en temps réel (PART_PATCH_BANK puis PART_PATCH_NUM).
+- [x] **Carte des zones** : une barre par part sur les 128 notes (splits et layers d'un coup d'œil), extrémités déplaçables à la souris, notes du clavier maître affichées, zone de vélocité indiquée.
+- [ ] Ajout et suppression de parts : à valider d'abord sur l'appareil (comportement du SR pour une part vide).
 - [ ] Éditeur d'effets : sélection FX1/FX2, routage série/parallèle et bus A–D en schéma interactif, FX MIX, paramètres de chaque type d'effet.
 - [ ] Multisets (16 canaux, effets propres), mode PERF / MULTI.
 
