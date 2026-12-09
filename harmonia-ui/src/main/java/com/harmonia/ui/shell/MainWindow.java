@@ -3,7 +3,12 @@ package com.harmonia.ui.shell;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Dimension;
+import java.awt.GraphicsEnvironment;
+import java.awt.HeadlessException;
 import java.awt.KeyboardFocusManager;
+import java.awt.Rectangle;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
@@ -14,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.prefs.Preferences;
 
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -22,6 +28,8 @@ import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JSplitPane;
+import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
@@ -42,6 +50,7 @@ import com.harmonia.ui.mock.MockParameter;
 import com.harmonia.ui.shell.MidiMonitorPanel.Direction;
 import com.harmonia.ui.widget.Knob;
 import com.harmonia.ui.widget.PianoKeyboard;
+import com.harmonia.ui.widget.ScrollableArea;
 import com.harmonia.wavestation.device.WavestationDevice;
 import com.harmonia.wavestation.model.Dumps;
 import com.harmonia.wavestation.model.Part;
@@ -191,6 +200,7 @@ public class MainWindow extends JFrame {
                     sync.cancel();
                 }
                 saveStore();
+                saveLayout();
                 session.close();
             }
         });
@@ -198,13 +208,31 @@ public class MainWindow extends JFrame {
         showSection(EditorSection.PATCH);
         showPage("WAVES");
         SwingUtilities.invokeLater(() -> librarian.selectNumber(patchNumber));
-        setMinimumSize(new Dimension(1280, 820));
-        setSize(1600, 1000);
+        // fits small screens (laptop at 200 %: about 1440 x 860 usable); large screens get 1600 x 1000
+        setMinimumSize(new Dimension(1024, 640));
+        Rectangle screen = usableScreen();
+        setSize(Math.min(1600, screen.width), Math.min(1000, screen.height));
         setLocationRelativeTo(null);
+        if (screen.width < 1600 || screen.height < 1000) {
+            setExtendedState(getExtendedState() | MAXIMIZED_BOTH);
+        }
     }
 
     // ------------------------------------------------------------------ layout
 
+    /** Layout choices remembered between sessions (panels shown, column widths). */
+    private final Preferences layout = Preferences.userRoot().node("/com/harmonia/layout");
+    private final JPanel keyboardWrapper = new JPanel(new BorderLayout());
+    private final JPanel rightColumn = new JPanel(new BorderLayout(0, 10));
+    private JToggleButton frontPanelToggle;
+    private JToggleButton keyboardToggle;
+
+    /**
+     * The window: front panel, navigation and page bars on top; the librarian, the editor and the
+     * inspector / MIDI monitor in three columns separated by dividers that can be dragged or folded
+     * (arrows on the dividers); the keyboard and the status bar at the bottom. On small screens the
+     * editor scrolls, and the front panel and the keyboard can be hidden from the status bar.
+     */
     private JPanel buildContent() {
         JPanel top = new JPanel();
         top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
@@ -212,33 +240,96 @@ public class MainWindow extends JFrame {
         top.add(navigationBar);
         top.add(pageBar);
 
-        librarian.setPreferredSize(new Dimension(290, 400));
-        JPanel right = new JPanel(new BorderLayout(0, 10));
-        right.setOpaque(false);
-        right.setPreferredSize(new Dimension(330, 400));
-        right.add(inspector, BorderLayout.NORTH);
-        right.add(monitor, BorderLayout.CENTER);
+        librarian.setPreferredSize(new Dimension(layout.getInt("librarianWidth", 290), 400));
+        librarian.setMinimumSize(new Dimension(240, 0));
+        rightColumn.setOpaque(false);
+        rightColumn.setPreferredSize(new Dimension(layout.getInt("inspectorWidth", 330), 400));
+        rightColumn.setMinimumSize(new Dimension(220, 0));
+        rightColumn.add(inspector, BorderLayout.NORTH);
+        rightColumn.add(monitor, BorderLayout.CENTER);
 
         editorArea.setOpaque(false);
-        JPanel center = new JPanel(new BorderLayout(10, 0));
+        editorArea.setMinimumSize(new Dimension(420, 0));
+        JSplitPane editorAndRight = split(editorArea, rightColumn, 1.0);
+        JSplitPane columns = split(librarian, editorAndRight, 0.0);
+        // the columns start at their remembered widths, whatever the preferred width of the editor
+        columns.addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                columns.removeComponentListener(this);
+                int lib = librarian.getPreferredSize().width;
+                int right = rightColumn.getPreferredSize().width;
+                // narrow window: the side columns give way first, so that the editor keeps 600 pixels
+                int missing = 600 - (columns.getWidth() - lib - right - 2 * columns.getDividerSize());
+                if (missing > 0) {
+                    int r = Math.min(missing, Math.max(0, right - 220));
+                    right -= r;
+                    lib -= Math.min(missing - r, Math.max(0, lib - 240));
+                }
+                int rightWidth = right;
+                columns.setDividerLocation(lib);
+                SwingUtilities.invokeLater(() -> editorAndRight.setDividerLocation(editorAndRight.getWidth()
+                        - editorAndRight.getDividerSize() - rightWidth));
+            }
+        });
+        JPanel center = new JPanel(new BorderLayout());
         center.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-        center.add(librarian, BorderLayout.WEST);
-        center.add(editorArea, BorderLayout.CENTER);
-        center.add(right, BorderLayout.EAST);
+        center.add(columns, BorderLayout.CENTER);
 
         JPanel bottom = new JPanel(new BorderLayout());
-        JPanel keyboardWrapper = new JPanel(new BorderLayout());
         keyboardWrapper.setBorder(BorderFactory.createEmptyBorder(0, 10, 10, 10));
         keyboardPanel.setPreferredSize(new Dimension(100, 96));
         keyboardWrapper.add(keyboardPanel);
         bottom.add(keyboardWrapper, BorderLayout.CENTER);
         bottom.add(statusBar, BorderLayout.SOUTH);
 
+        boolean small = usableScreen().height < 950;
+        frontPanelToggle = statusBar.addViewToggle("Façade", "Afficher ou masquer la façade du SR (Ctrl+Maj+F)",
+                layout.getBoolean("frontPanel", true), show -> showPanel(frontPanel, "frontPanel", show));
+        keyboardToggle = statusBar.addViewToggle("Clavier", "Afficher ou masquer le clavier (Ctrl+Maj+K)",
+                layout.getBoolean("keyboard", !small), show -> showPanel(keyboardWrapper, "keyboard", show));
+        frontPanel.setVisible(frontPanelToggle.isSelected());
+        keyboardWrapper.setVisible(keyboardToggle.isSelected());
+
         JPanel root = new JPanel(new BorderLayout());
         root.add(top, BorderLayout.NORTH);
         root.add(center, BorderLayout.CENTER);
         root.add(bottom, BorderLayout.SOUTH);
         return root;
+    }
+
+    /** A divider between two columns; the side with the weight takes the extra width. */
+    private static JSplitPane split(JComponent left, JComponent right, double weight) {
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, true, left, right);
+        split.setResizeWeight(weight);
+        split.setOneTouchExpandable(true);
+        split.setDividerSize(10);
+        split.setBorder(BorderFactory.createEmptyBorder());
+        split.setOpaque(false);
+        split.setContinuousLayout(true);
+        return split;
+    }
+
+    private void showPanel(JComponent panel, String key, boolean show) {
+        panel.setVisible(show);
+        layout.putBoolean(key, show);
+        getContentPane().revalidate();
+        getContentPane().repaint();
+    }
+
+    /** Remembers the column widths for the next session. */
+    private void saveLayout() {
+        layout.putInt("librarianWidth", Math.max(240, librarian.getWidth()));
+        layout.putInt("inspectorWidth", Math.max(220, rightColumn.getWidth()));
+    }
+
+    /** Screen area available for windows (without the task bar), or a large default without a screen. */
+    private static Rectangle usableScreen() {
+        try {
+            return GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        } catch (HeadlessException e) {
+            return new Rectangle(0, 0, 1920, 1080);
+        }
     }
 
     private void registerEditors() {
@@ -264,7 +355,7 @@ public class MainWindow extends JFrame {
                         + "pédales, gammes micro-tonales et Performance Map.",
                 "phase 9"));
         editors.forEach((s, view) -> {
-            editorArea.add(view.component(), s.name());
+            editorArea.add(ScrollableArea.wrap(view.component()), s.name());
             currentPage.put(s, s.pages().isEmpty() ? null : s.pages().get(0));
         });
     }
@@ -1097,6 +1188,10 @@ public class MainWindow extends JFrame {
                 () -> onFrontPanel(FrontPanel.Button.BANK));
         bind(root, KeyStroke.getKeyStroke(KeyEvent.VK_W, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK),
                 "write", () -> onFrontPanel(FrontPanel.Button.WRITE_COMPARE));
+        bind(root, KeyStroke.getKeyStroke(KeyEvent.VK_F, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK),
+                "toggleFrontPanel", () -> frontPanelToggle.doClick());
+        bind(root, KeyStroke.getKeyStroke(KeyEvent.VK_K, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK),
+                "toggleKeyboard", () -> keyboardToggle.doClick());
     }
 
     private static void bind(JComponent c, KeyStroke key, String name, Runnable action) {

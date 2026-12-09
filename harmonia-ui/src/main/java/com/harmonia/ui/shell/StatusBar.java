@@ -5,10 +5,12 @@ import java.awt.Color;
 import java.awt.FlowLayout;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JToggleButton;
 import javax.swing.Timer;
 
 import com.harmonia.ui.theme.HarmoniaColors;
@@ -27,6 +29,7 @@ public class StatusBar extends JPanel {
     private final JLabel connection = label();
     private final JLabel right = label();
     private final JLabel activity = label();
+    private final JPanel views = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
     /** Activities in progress, by key; the most recent one is shown. */
     private final Map<String, String> activities = new LinkedHashMap<>();
     private final Timer animation = new Timer(400, e -> animate());
@@ -44,7 +47,24 @@ public class StatusBar extends JPanel {
         activity.setForeground(HarmoniaColors.ACCENT);
         activity.setHorizontalAlignment(JLabel.CENTER);
         add(activity, BorderLayout.CENTER);
-        add(right, BorderLayout.EAST);
+        views.setOpaque(false);
+        views.add(right);
+        add(views, BorderLayout.EAST);
+    }
+
+    /**
+     * Adds a small toggle at the right end, to show or hide a part of the window (front panel,
+     * keyboard) and give room to the editors on small screens.
+     */
+    public JToggleButton addViewToggle(String text, String tooltip, boolean selected, Consumer<Boolean> onChange) {
+        JToggleButton b = new JToggleButton(text, selected);
+        b.setToolTipText(tooltip);
+        b.setFocusable(false);
+        b.putClientProperty("FlatLaf.style", "margin: 0,6,0,6; font: -2; arc: 6; "
+                + "selectedBackground: #1f3b38; selectedForeground: #bff7ef");
+        b.addItemListener(e -> onChange.accept(b.isSelected()));
+        views.add(b);
+        return b;
     }
 
     /**

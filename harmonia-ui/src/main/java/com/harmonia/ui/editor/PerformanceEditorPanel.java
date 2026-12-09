@@ -3,6 +3,7 @@ package com.harmonia.ui.editor;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.event.MouseAdapter;
@@ -33,6 +34,7 @@ import com.harmonia.ui.theme.HarmoniaColors;
 import com.harmonia.ui.theme.HarmoniaLaf;
 import com.harmonia.ui.widget.Knob;
 import com.harmonia.ui.widget.SectionPanel;
+import com.harmonia.ui.widget.WrapLayout;
 import com.harmonia.ui.widget.ZoneMap;
 import com.harmonia.wavestation.model.Part;
 import com.harmonia.wavestation.model.PartField;
@@ -84,7 +86,7 @@ public class PerformanceEditorPanel extends JPanel implements EditorView {
     private final JLabel partTitle = new JLabel();
     private final Map<PartField, Knob> knobs = new EnumMap<>(PartField.class);
     private final Map<PartField, JComboBox<String>> choices = new EnumMap<>(PartField.class);
-    private final JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
+    private final JPanel controls = new JPanel(new WrapLayout(FlowLayout.LEFT, 10, 4));
     private final ZoneMap zoneMap = new ZoneMap();
     private final JComboBox<WavestationBank> bankChoice = new JComboBox<>(WavestationBank.values());
     private final JComboBox<String> patchChoice = new JComboBox<>();
@@ -118,6 +120,8 @@ public class PerformanceEditorPanel extends JPanel implements EditorView {
         header.add(effects);
 
         table.setRowHeight(30);
+        // room for the 8 parts: the editor scrolls as a whole on small screens instead
+        table.setPreferredScrollableViewportSize(new Dimension(600, 8 * 30));
         table.setShowVerticalLines(false);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setFillsViewportHeight(true);

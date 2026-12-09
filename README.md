@@ -110,6 +110,7 @@ The front panel drawn at the top of the window is functional: its buttons work a
 | Next / previous wave | Cursor up / down | — |
 | Next / previous parameter | Cursor left / right | Tab / Shift+Tab |
 
+- **Small screens** (laptops, high display scaling): the editor scrolls when the window is not tall enough; the three columns are separated by dividers that can be dragged or folded with their arrows; the front panel and the keyboard can be hidden with the **Façade** and **Clavier** buttons of the status bar (Ctrl+Shift+F, Ctrl+Shift+K). These choices are remembered.
 - **Knobs**: drag up or down (Shift for fine steps), mouse wheel, double-click for the default value, PgUp/PgDn for ±10.
 - **Vector mix pad**: drag the 5 points of the mix envelope; double-click a point to centre it (equal mix); keys 0–4 select a point and the arrow keys move it. The mix percentages A/B/C/D are shown under the pad.
 - **Envelopes**: drag a breakpoint vertically to change its level, horizontally to change the time of the segment that leads to it. The knobs follow, and vice versa.
