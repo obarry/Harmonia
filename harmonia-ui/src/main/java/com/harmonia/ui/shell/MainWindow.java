@@ -1143,11 +1143,13 @@ public class MainWindow extends JFrame {
         keyboardPanel.getKeyboard().addNoteListener(new PianoKeyboard.NoteListener() {
             @Override
             public void noteOn(int note, int velocity) {
+                performanceEditor.showNote(note, true);   // lit on the zone map too
                 play(new byte[] { (byte) (0x90 | channel()), (byte) note, (byte) velocity });
             }
 
             @Override
             public void noteOff(int note) {
+                performanceEditor.showNote(note, false);
                 play(new byte[] { (byte) (0x80 | channel()), (byte) note, 0 });
             }
         });
