@@ -16,6 +16,7 @@ import javax.swing.JToggleButton;
 
 import com.harmonia.ui.EditorSection;
 import com.harmonia.ui.theme.HarmoniaColors;
+import com.harmonia.ui.widget.WrapLayout;
 
 /**
  * Second bar under the tabs:
@@ -31,7 +32,7 @@ public class PageBar extends JPanel {
             + "selectedBackground: #1f3b38; selectedForeground: #bff7ef";
 
     private final JLabel breadcrumb = new JLabel();
-    private final JPanel chips = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 0));
+    private final JPanel chips = new JPanel(new WrapLayout(FlowLayout.LEFT, 3, 3));
     private final JPanel waveSelector = new JPanel(new FlowLayout(FlowLayout.RIGHT, 3, 0));
     private final List<JToggleButton> pageButtons = new ArrayList<>();
     private final List<JToggleButton> waveButtons = new ArrayList<>();

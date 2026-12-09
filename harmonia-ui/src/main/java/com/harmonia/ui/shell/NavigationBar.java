@@ -29,15 +29,19 @@ public class NavigationBar extends JPanel {
 
     private final Map<EditorSection, JToggleButton> tabs = new EnumMap<>(EditorSection.class);
     private final JToggleButton liveEdit = new JToggleButton("●  Live edit");
+    /** Left indent of the tabs, to line them up with the editor area when the window is wide enough. */
+    private static final int TAB_INDENT = 300;
+    private final JPanel tabPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 0));
+    private final JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 7));
+    private boolean compactTabs;
 
     public NavigationBar(Consumer<EditorSection> onSection, Consumer<Action> onAction) {
         super(new BorderLayout());
         setBackground(new java.awt.Color(0x141518));
         setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new java.awt.Color(0x0A0B0C)));
 
-        JPanel tabPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 0));
         tabPanel.setOpaque(false);
-        tabPanel.setBorder(BorderFactory.createEmptyBorder(4, 300, 0, 0)); // aligned with the editor area
+        tabPanel.setBorder(BorderFactory.createEmptyBorder(4, TAB_INDENT, 0, 0)); // aligned with the editor area
         ButtonGroup group = new ButtonGroup();
         for (EditorSection section : EditorSection.values()) {
             JToggleButton tab = new JToggleButton(section.title());
@@ -51,7 +55,6 @@ public class NavigationBar extends JPanel {
             tabPanel.add(tab);
         }
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 7));
         actions.setOpaque(false);
         actions.add(actionButton("MIDI\u2026", "Connexion à l'appareil : ports, canal, clavier maître", Action.CONNECT,
                 onAction));
@@ -71,6 +74,36 @@ public class NavigationBar extends JPanel {
 
         add(tabPanel, BorderLayout.WEST);
         add(actions, BorderLayout.EAST);
+    }
+
+    /**
+     * On narrow windows the tabs lose their indent, then their padding, so that they never run
+     * under the action buttons.
+     */
+    @Override
+    public void doLayout() {
+        int tabsWidth = 0;
+        for (JToggleButton tab : tabs.values()) {
+            tabsWidth += tab.getPreferredSize().width + 2;
+        }
+        int free = getWidth() - actions.getPreferredSize().width - tabsWidth - 8;
+        boolean compact = free < 0 && !compactTabs ? true : compactTabs && free < 16 * tabs.size();
+        if (compact != compactTabs) {
+            compactTabs = compact;
+            for (JToggleButton tab : tabs.values()) {
+                tab.putClientProperty("FlatLaf.style", compact ? "margin: 8,8,8,8" : "margin: 8,16,8,16");
+            }
+            tabsWidth = 0;
+            for (JToggleButton tab : tabs.values()) {
+                tabsWidth += tab.getPreferredSize().width + 2;
+            }
+            free = getWidth() - actions.getPreferredSize().width - tabsWidth - 8;
+        }
+        int indent = Math.max(0, Math.min(TAB_INDENT, free));
+        if (((javax.swing.border.EmptyBorder) tabPanel.getBorder()).getBorderInsets().left != indent) {
+            tabPanel.setBorder(BorderFactory.createEmptyBorder(4, indent, 0, 0));
+        }
+        super.doLayout();
     }
 
     private static JButton actionButton(String text, String tooltip, Action action, Consumer<Action> onAction) {
