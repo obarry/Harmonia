@@ -132,6 +132,7 @@ The front panel drawn at the top of the window is functional: its buttons work a
 
 ## Documentation
 
+- [User guide](docs/GUIDE_UTILISATEUR.md) *(French, like the interface for now)*
 - [Analysis, design and roadmap](docs/DESIGN_ROADMAP.md) *(French)*
 - The official Korg manuals (Player's Guide, Reference Guide, Performance Notes) are copyrighted: keep them locally in `docs/reference/`, a folder ignored by Git.
 
