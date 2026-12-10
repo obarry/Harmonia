@@ -45,6 +45,11 @@ public final class Dumps {
         return new WaveSequenceBank(data(dump, MessageType.WAVE_SEQUENCE_BANK_DUMP));
     }
 
+    /** Global settings from a System Setup dump. */
+    public static SystemSetup decodeSystemSetup(byte[] dump) {
+        return new SystemSetup(data(dump, MessageType.SYSTEM_SETUP_DUMP));
+    }
+
     /** Checks the dump and returns its decoded data bytes. */
     static byte[] data(byte[] dump, MessageType expected) {
         if (!WavestationSysex.isType(dump, expected)) {
@@ -89,6 +94,11 @@ public final class Dumps {
     public static byte[] encodeWaveSequenceBank(WaveSequenceBank sequences, int channel, WavestationBank bank) {
         return encode(MessageType.WAVE_SEQUENCE_BANK_DUMP, channel, new int[] { bank.sysexNumber() },
                 sequences.toBytes());
+    }
+
+    /** System Setup dump, to send the global settings back to the device. */
+    public static byte[] encodeSystemSetup(SystemSetup setup, int channel) {
+        return encode(MessageType.SYSTEM_SETUP_DUMP, channel, new int[0], setup.toBytes());
     }
 
     private static byte[] concat(List<byte[]> items, int expectedCount) {

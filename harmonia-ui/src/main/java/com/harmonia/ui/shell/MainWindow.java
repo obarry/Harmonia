@@ -44,6 +44,7 @@ import com.harmonia.ui.EditorSection;
 import com.harmonia.ui.editor.EditorView;
 import com.harmonia.ui.editor.KnobFactory;
 import com.harmonia.ui.editor.PatchEditorPanel;
+import com.harmonia.ui.editor.EffectsEditorPanel;
 import com.harmonia.ui.editor.PerformanceEditorPanel;
 import com.harmonia.ui.editor.PlaceholderEditor;
 import com.harmonia.ui.mock.MockParameter;
@@ -57,6 +58,8 @@ import com.harmonia.wavestation.model.Part;
 import com.harmonia.wavestation.model.PartField;
 import com.harmonia.wavestation.model.Patch;
 import com.harmonia.wavestation.model.Performance;
+import com.harmonia.wavestation.model.PerformanceEffects;
+import com.harmonia.wavestation.model.SystemSetup;
 import com.harmonia.wavestation.param.Parameter;
 import com.harmonia.wavestation.sysex.MessageType;
 import com.harmonia.wavestation.sysex.WavestationBank;
@@ -96,6 +99,7 @@ public class MainWindow extends JFrame {
     private final Map<EditorSection, String> currentPage = new EnumMap<>(EditorSection.class);
     private final PatchEditorPanel patchEditor;
     private final PerformanceEditorPanel performanceEditor;
+    private final EffectsEditorPanel effectsEditor = new EffectsEditorPanel();
     /** True while values read from the device are shown: knob changes must not be sent back. */
     private boolean loading;
 
@@ -139,6 +143,25 @@ public class MainWindow extends JFrame {
             }
         });
         performanceEditor.setPatchNames(bank -> library.patchNames(bank).orElse(List.of()));
+        effectsEditor.setListener(new EffectsEditorPanel.Listener() {
+            @Override
+            public void globalChanged(Parameter parameter, int value, String text) {
+                effectsChanged("FX " + text);
+                sendLive(parameter, 0, value);
+            }
+
+            @Override
+            public void effectChanged(int fx, int type) {
+                effectsChanged("FX" + fx + " " + PerformanceEffects.EFFECTS.get(type));
+                sendLive(fx == 1 ? Parameter.FX1_PROG : Parameter.FX2_PROG, 0, type);
+            }
+
+            @Override
+            public void effectParameterChanged(int fx, Parameter parameter, int value, String text) {
+                effectsChanged("FX" + fx + " " + text);
+                sendLive(parameter, fx, value);
+            }
+        });
         librarian.setNameSource(this::namesFromLibrary);
         library.addListener(bank -> SwingUtilities.invokeLater(() -> {
             librarian.refresh();
@@ -343,10 +366,7 @@ public class MainWindow extends JFrame {
                 "Éditeur timeline des wave sequences : un bloc par pas (durée, crossfade, niveau), boucle visuelle, "
                         + "compteur des 500 pas de la banque.",
                 "phase 8"));
-        editors.put(EditorSection.EFFECTS, new PlaceholderEditor(EditorSection.EFFECTS,
-                "Sélection des effets FX1 et FX2, routage série ou parallèle et bus A–D en schéma interactif, "
-                        + "mixages et paramètres de chaque type d'effet.",
-                "phase 7"));
+        editors.put(EditorSection.EFFECTS, effectsEditor);
         editors.put(EditorSection.MULTISET, new PlaceholderEditor(EditorSection.MULTISET,
                 "Les 32 multisets : 16 canaux MIDI avec performance, niveau et pan, et les effets propres au multiset.",
                 "phase 7"));
@@ -524,6 +544,54 @@ public class MainWindow extends JFrame {
         }
     }
 
+    /**
+     * Reads the global settings of the SR and warns when MIDI › Param is disabled: the SR then
+     * ignores every parameter change, so real-time editing silently does nothing. At connection
+     * the banks not known yet are read afterwards.
+     */
+    private void checkSystemSetup(boolean thenSync) {
+        if (device().isEmpty()) {
+            return;
+        }
+        statusBar.startActivity("system", "Lecture des réglages du SR");
+        device().get().requestSystemSetup().whenComplete((dump, error) -> SwingUtilities.invokeLater(() -> {
+            statusBar.endActivity("system");
+            if (error != null) {
+                monitor.log(Direction.INFO, "Réglages système du SR non lus : la vérification de MIDI › Param est "
+                        + "impossible");
+            } else {
+                try {
+                    systemSetupRead(Dumps.decodeSystemSetup(dump));
+                } catch (RuntimeException e) {
+                    monitor.log(Direction.INFO, "Réglages système du SR illisibles : " + e.getMessage());
+                }
+            }
+            if (thenSync) {
+                syncMissingBanks();
+            }
+        }));
+    }
+
+    private void systemSetupRead(SystemSetup setup) {
+        monitor.log(Direction.INFO, "Réglages du SR : canal de base " + (setup.getMidiBase() + 1) + ", MIDI Param "
+                + (setup.isParamEnabled() ? "activé (" + setup.getParamEnable() + ")" : "désactivé"));
+        if (setup.isParamEnabled()) {
+            statusBar.setWarning(null, null, null);
+            return;
+        }
+        statusBar.setWarning("Param désactivé sur le SR : édition en temps réel ignorée",
+                "Sur le SR : MIDI/GLOBAL › page MIDI › Param. Cliquez ici pour vérifier à nouveau.",
+                () -> checkSystemSetup(false));
+        JOptionPane.showMessageDialog(this,
+                "Le SR ignore les changements de paramètres : MIDI › Param est désactivé.\n\n"
+                        + "Les sons se lisent et se sélectionnent normalement, mais les réglages faits dans Harmonia\n"
+                        + "(boutons, zones, effets…) n'auront aucun effet sur le son.\n\n"
+                        + "Sur le SR : MIDI/GLOBAL › page MIDI › Param, choisissez une valeur autre que Disabled\n"
+                        + "(de préférence la réception et l'émission).\n\n"
+                        + "Ensuite, cliquez sur l'avertissement en bas de la fenêtre pour vérifier à nouveau.",
+                "MIDI Param désactivé", JOptionPane.WARNING_MESSAGE);
+    }
+
     /** At connection: reads in the background the banks that are not known yet (first use). */
     private void syncMissingBanks() {
         List<WavestationBank> missing = LibrarySync.missing(library, store);
@@ -648,7 +716,7 @@ public class MainWindow extends JFrame {
         SwingUtilities.invokeLater(() -> {
             if (bank.get().label().equals(performanceBank) && number == performanceNumber) {
                 performanceName = perf.getName();
-                performanceEditor.showPerformance(itemId(performanceBank, performanceNumber), editableCopy(perf));
+                showPerformance(itemId(performanceBank, performanceNumber), perf);
                 updateBreadcrumb();
                 updateLcd(null);
             }
@@ -693,7 +761,7 @@ public class MainWindow extends JFrame {
         String reference = itemId(performanceBank, performanceNumber);
         Optional<Performance> known = library.performance(bank, performanceNumber);
         if (known.isPresent()) {
-            performanceEditor.showPerformance(reference, editableCopy(known.get()));
+            showPerformance(reference, known.get());
         } else if (device().isPresent()) {
             String activity = "read:" + reference;
             statusBar.startActivity(activity, "Lecture de la performance " + reference);
@@ -704,13 +772,13 @@ public class MainWindow extends JFrame {
                             reportError("Lecture de la performance " + reference, error);
                         } else if (reference.equals(itemId(performanceBank, performanceNumber))) {
                             performanceName = perf.getName();
-                            performanceEditor.showPerformance(reference, editableCopy(perf));
+                            showPerformance(reference, perf);
                             updateBreadcrumb();
                             updateLcd(null);
                         }
                     }));
         } else {
-            performanceEditor.showPerformance(reference, null);
+            showPerformance(reference, null);
         }
     }
 
@@ -787,7 +855,7 @@ public class MainWindow extends JFrame {
         monitor.log(Direction.INFO, connected ? "Connecté" : "Non connecté : messages OUT simulés");
         keyboardPanel.getKeyboard().releaseAll();
         if (connected) {
-            syncMissingBanks();
+            checkSystemSetup(true);
         } else if (sync != null) {
             sync.cancel();
         }
@@ -938,6 +1006,49 @@ public class MainWindow extends JFrame {
         frontPanel.getLcd().setLine2("P" + part.getNumber() + " " + part.patchReference() + (name != null ? " " + name : ""));
         sendPartParameter(part.getNumber(), Parameter.PART_PATCH_BANK, bank.sysexNumber());
         sendPartParameter(part.getNumber(), Parameter.PART_PATCH_NUM, number);
+    }
+
+    /**
+     * Shows a performance in the performance and effects editors. They both edit the same copy,
+     * so that the library stays what the device memory holds until the performance is written.
+     */
+    private void showPerformance(String reference, Performance perf) {
+        Performance copy = perf == null ? null : editableCopy(perf);
+        performanceEditor.showPerformance(reference, copy);
+        effectsEditor.showPerformance(reference, copy);
+    }
+
+    /** An effects setting changed: edited state, LCD, effects line of the performance editor. */
+    private void effectsChanged(String lcdText) {
+        modified = true;
+        frontPanel.setLed(FrontPanel.Button.WRITE_COMPARE, true);
+        updateStatus();
+        frontPanel.getLcd().setLine2(lcdText);
+        performanceEditor.refreshEffects();
+    }
+
+    /**
+     * Sends a global or effect parameter in real time (an effect parameter after CURRENT_FX), or
+     * shows it as simulated without a device.
+     *
+     * @param fx effect 1 or 2 for an effect parameter, 0 otherwise
+     */
+    private void sendLive(Parameter parameter, int fx, int value) {
+        if (!navigationBar.isLiveEdit()) {
+            return;
+        }
+        if (device().isPresent()) {
+            if (fx > 0) {
+                device().get().setEffectParameter(fx, parameter, value);
+            } else {
+                device().get().setParameter(parameter, value);
+            }
+        } else {
+            byte[] m = WavestationSysex.parameterChange(channel(), parameter.number(), WavestationSysex.signed(value));
+            monitor.logCoalesced("param:" + parameter.number() + "@fx" + fx, Direction.OUT,
+                    MidiBytes.toHex(m) + "  " + parameter.officialName() + (fx > 0 ? " · FX" + fx : "") + " (simulé)");
+            frontPanel.getMidiLed().flash();
+        }
     }
 
     /** Sends a part parameter (after CURRENT_PART), or shows it as simulated without a device. */

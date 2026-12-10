@@ -120,4 +120,39 @@ public final class Layouts {
     public static final int WAVE_SEQUENCES = 32;
     public static final int WAVE_STEPS = 501;
     public static final int WAVE_SEQUENCE_NAME_SIZE = 8;
+
+    /** {@code system}: global settings of the device (appendix 4, 5.8). 34 bytes. */
+    public static final Layout SYSTEM = Layout.builder("system")
+            .ubytes("current_multi", "current_tune")
+            .bytes("master_tune", "effects_enable")
+            .ubytes("pitch_bend_range", "velocity_response")
+            .bytes("midi_mode")
+            .ubytes("midi_base", "num_mono_chans")
+            .bytes("key_num_offset", "param_enable", "midi_1", "midi_2", "xmit_mode", "local_kbd",
+                    "xmit_program_enable", "xmit_pressure_enable", "xmit_pitch_enable", "xmit_control_enable",
+                    "rec_program_enable", "rec_pressure_enable", "rec_pitch_enable", "rec_control_enable",
+                    "note_enable", "alloff_enable", "progmap_enable")
+            .ubytes("foot_damper_function", "foot_damper_polarity", "foot_assign_1_function",
+                    "foot_assign_1_polarity", "foot_assign_2_function", "foot_assign_2_polarity", "ws_midi_clock")
+            .bytes("spare_system_byte")
+            .build();
+
+    /** {@code system_ext}: MIDI remapping, local transpose, analog inputs (A/D) (appendix 4, 5.9). 20 bytes. */
+    public static final Layout SYSTEM_EXT = Layout.builder("system_ext")
+            .ubytes("prog_to_multi_fx", "change_multi_with", "remap_to_joy_x", "remap_to_joy_y", "remap_to_fx_switch",
+                    "local_xpose", "analog_setup_number")
+            .bytes("analog_bus_macro")
+            .ubytes("analog_lev_1", "analog_lev_2")
+            .bytes("analog_chan_1", "analog_chan_2")
+            .ubytes("analog_1_bus", "analog_2_bus", "analog_1_filter", "analog_2_filter", "analog_1_exciter",
+                    "analog_2_exciter", "analog_input_disable")
+            .bytes("spare_system_byte")
+            .build();
+
+    /** {@code system_ext_sr}: settings specific to the SR (appendix 4, 5.10). 9 bytes. */
+    public static final Layout SYSTEM_EXT_SR = Layout.builder("system_ext_sr")
+            .ubytes("sysex_xmit_type", "perf_midi_mode", "multi_midi_mode", "current_demo", "perf_mode",
+                    "num_multi_chans", "reset_act_sens_control", "rec_bank_enable")
+            .bytes("spare_system_byte")
+            .build();
 }
