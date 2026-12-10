@@ -17,20 +17,23 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.prefs.Preferences;
 
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JSpinner;
 import javax.swing.JSplitPane;
 import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 
@@ -573,23 +576,50 @@ public class MainWindow extends JFrame {
     }
 
     private void systemSetupRead(SystemSetup setup) {
+        String param = SystemSetup.paramName(setup.getParamEnable());
         monitor.log(Direction.INFO, "Réglages du SR : canal de base " + (setup.getMidiBase() + 1) + ", MIDI Param "
-                + (setup.isParamEnabled() ? "activé (" + setup.getParamEnable() + ")" : "désactivé"));
-        if (setup.isParamEnabled()) {
+                + param);
+        if (setup.isParamReceived()) {
             statusBar.setWarning(null, null, null);
             return;
         }
-        statusBar.setWarning("Param désactivé sur le SR : édition en temps réel ignorée",
-                "Sur le SR : MIDI/GLOBAL › page MIDI › Param. Cliquez ici pour vérifier à nouveau.",
+        statusBar.setWarning("Param sur " + param + " : le SR ignore l'édition en temps réel",
+                "Cliquez ici pour relire les réglages du SR et passer Param sur RECV&TRANS",
                 () -> checkSystemSetup(false));
-        JOptionPane.showMessageDialog(this,
-                "Le SR ignore les changements de paramètres : MIDI › Param est désactivé.\n\n"
+        offerParamActivation(setup);
+    }
+
+    /**
+     * MIDI Param does not receive: proposes to switch it to RECV&TRANS. Harmonia sends the global
+     * settings it has just read back to the SR, with only that byte changed, then reads them again
+     * to check.
+     */
+    private void offerParamActivation(SystemSetup setup) {
+        String param = SystemSetup.paramName(setup.getParamEnable());
+        Object[] options = { "Passer sur RECV&TRANS", "Plus tard" };
+        int answer = JOptionPane.showOptionDialog(this,
+                "Sur le SR, MIDI › Param est sur " + param + " : il ignore les changements de paramètres reçus.\n\n"
                         + "Les sons se lisent et se sélectionnent normalement, mais les réglages faits dans Harmonia\n"
                         + "(boutons, zones, effets…) n'auront aucun effet sur le son.\n\n"
-                        + "Sur le SR : MIDI/GLOBAL › page MIDI › Param, choisissez une valeur autre que Disabled\n"
-                        + "(de préférence la réception et l'émission).\n\n"
-                        + "Ensuite, cliquez sur l'avertissement en bas de la fenêtre pour vérifier à nouveau.",
-                "MIDI Param désactivé", JOptionPane.WARNING_MESSAGE);
+                        + "Harmonia peut passer Param sur RECV&TRANS (réception et émission) : il renvoie au SR\n"
+                        + "ses réglages système, avec ce seul réglage modifié.\n"
+                        + "Vous pouvez aussi le faire sur le SR : MIDI/GLOBAL › page MIDI › Param.",
+                "MIDI Param", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+        if (answer != 0 || device().isEmpty()) {
+            return;
+        }
+        setup.setParamEnable(SystemSetup.PARAM_RECEIVE_AND_TRANSMIT);
+        statusBar.startActivity("system", "Réglage de MIDI Param");
+        device().get().sendDump(Dumps.encodeSystemSetup(setup, channel()))
+                .whenComplete((ok, error) -> SwingUtilities.invokeLater(() -> {
+                    statusBar.endActivity("system");
+                    if (error != null) {
+                        reportError("Réglage de MIDI Param", error);
+                    } else {
+                        monitor.log(Direction.INFO, "Réglages système envoyés au SR (Data Load Complete)");
+                        checkSystemSetup(false);     // reads them again: the warning goes away if it worked
+                    }
+                }));
     }
 
     /** At connection: reads in the background the banks that are not known yet (first use). */
@@ -649,43 +679,6 @@ public class MainWindow extends JFrame {
      */
     private static Performance editableCopy(Performance perf) {
         return new Performance(perf.toBytes());
-    }
-
-    /**
-     * After a Write: the written location is read back, so that the copy stays aligned, and its
-     * name is shown as the proof that the write happened (the SR does not confirm writes).
-     */
-    private void readBack(WavestationBank bank, int number, boolean patch) {
-        if (device().isEmpty()) {
-            return;
-        }
-        String reference = itemId(bank.label(), number);
-        String activity = "readback:" + reference;
-        statusBar.startActivity(activity, "Relecture de " + reference);
-        CompletableFuture<String> name = patch
-                ? device().get().requestPatch(bank, number).thenApply(d -> {
-                    Patch p = Dumps.decodePatch(d);
-                    library.putPatch(bank, number, p);
-                    return p.getName();
-                })
-                : device().get().requestPerformance(bank, number).thenApply(d -> {
-                    Performance p = Dumps.decodePerformance(d);
-                    library.putPerformance(bank, number, p);
-                    return p.getName();
-                });
-        name.whenComplete((n, error) -> {
-            if (error == null) {
-                store.save(library, bank);
-            }
-            SwingUtilities.invokeLater(() -> {
-                statusBar.endActivity(activity);
-                if (error != null) {
-                    reportError("Relecture de " + reference, error);
-                } else {
-                    monitor.log(Direction.INFO, "Relu : " + reference + " « " + n.trim() + " »");
-                }
-            });
-        });
     }
 
     /**
@@ -843,7 +836,7 @@ public class MainWindow extends JFrame {
             case GET -> getPatch();
             case SEND -> sendPatch();
             case COMPARE -> monitor.log(Direction.INFO, "Compare : bascule version éditée / original (phase 6)");
-            case WRITE -> writePatch();
+            case WRITE -> write();
         }
     }
 
@@ -908,39 +901,98 @@ public class MainWindow extends JFrame {
         }));
     }
 
-    /** Write: stores the device edit buffer in the current memory location, after confirmation. */
-    private void writePatch() {
-        WavestationBank bank = patchBank();
-        String target = itemId(patchBank, patchNumber);
+    /** Write (button, WRITE/CMP, Ctrl+Shift+W): the performance, or the patch, being edited. */
+    private void write() {
+        if (section == EditorSection.PATCH || section == EditorSection.WAVE_SEQ) {
+            JOptionPane.showMessageDialog(this,
+                    "L'écriture d'un patch n'est pas encore disponible.\n\n"
+                            + "Le SR n'enregistre pas un patch envoyé seul (commande Write ignorée) : il faut lui\n"
+                            + "renvoyer toute la banque, avec le patch modifié. Harmonia le fera avec l'éditeur de\n"
+                            + "patch complet (phase 6), qui connaîtra toutes les valeurs du patch.\n\n"
+                            + "Les performances, elles, s'écrivent déjà : page Performance ou Effects, puis Write.",
+                    "Write", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        writePerformance();
+    }
+
+    /**
+     * Writes the performance shown (parts and effects as edited) into the memory of the SR, at
+     * its location or another one chosen by the user. The SR only stores whole banks: the bank is
+     * read again, the performance put in its slot, the bank sent back, and the slot read to check.
+     */
+    private void writePerformance() {
+        Performance perf = performanceEditor.getPerformance();
+        if (perf == null) {
+            monitor.log(Direction.INFO, "Write : choisissez d'abord une performance");
+            return;
+        }
+        WavestationBank current = WavestationBank.fromLabel(performanceBank).orElse(WavestationBank.RAM1);
+        JComboBox<WavestationBank> bankChoice = new JComboBox<>(java.util.Arrays.stream(WavestationBank.values())
+                .filter(WavestationBank::isWritable).toArray(WavestationBank[]::new));
+        bankChoice.setSelectedItem(current.isWritable() ? current : WavestationBank.RAM1);
+        JSpinner numberChoice = new JSpinner(new SpinnerNumberModel(performanceNumber, 0,
+                WavestationBank.PERFORMANCES - 1, 1));
+        JLabel replaced = new JLabel();
+        Runnable updateReplaced = () -> {
+            WavestationBank b = (WavestationBank) bankChoice.getSelectedItem();
+            int n = (Integer) numberChoice.getValue();
+            replaced.setText("Remplace : " + library.performance(b, n).map(p -> "« " + p.getName().trim() + " »")
+                    .orElse("(emplacement non lu)"));
+        };
+        bankChoice.addActionListener(e -> updateReplaced.run());
+        numberChoice.addChangeListener(e -> updateReplaced.run());
+        updateReplaced.run();
+        JPanel where = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+        where.add(new JLabel("Emplacement :"));
+        where.add(bankChoice);
+        where.add(numberChoice);
+        Object[] message = { "Écrire la performance « " + perf.getName().trim() + " » (parts et effets) dans la "
+                + "mémoire du SR.", " ", where, replaced, " ",
+                "Le SR n'enregistre que des banques entières : Harmonia relit la banque, y place la performance,",
+                "la renvoie puis vérifie (environ 20 secondes). Memory Protect doit être sur OFF." };
+        if (JOptionPane.showConfirmDialog(this, message, "Write", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) {
+            return;
+        }
+        WavestationBank bank = (WavestationBank) bankChoice.getSelectedItem();
+        int number = (Integer) numberChoice.getValue();
+        String target = itemId(bank.label(), number);
         if (device().isEmpty()) {
-            simulated(WavestationSysex.patchWrite(channel(), bank, patchNumber));
+            monitor.log(Direction.INFO, "Write simulé : " + perf.getName().trim() + " → " + target
+                    + " (lecture de la banque, envoi de la banque, relecture)");
             return;
         }
-        if (!bank.isWritable()) {
-            monitor.log(Direction.INFO, bank.label() + " est une banque ROM : choisissez RAM1-3 ou la carte");
-            return;
-        }
-        int answer = JOptionPane.showConfirmDialog(this,
-                "Écrire le tampon d'édition de l'appareil dans " + target + " ?\nLe patch actuellement en "
-                        + target + " sera remplacé.",
-                "Write", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
-        if (answer != JOptionPane.OK_OPTION) {
-            return;
-        }
-        int number = patchNumber;
-        device().get().writePatch(bank, number).whenComplete((ack, error) -> SwingUtilities.invokeLater(() -> {
-            if (error != null) {
-                reportError("Write", error);
-            } else {
-                monitor.log(Direction.INFO, ack == WavestationDevice.WriteAck.CONFIRMED
-                        ? "Écrit dans " + target + " (Write Complete)"
-                        : "Write envoyé pour " + target + " : le SR ne confirme pas, l'emplacement est relu");
-                readBack(bank, number, true);
-                modified = false;
-                frontPanel.setLed(FrontPanel.Button.WRITE_COMPARE, false);
-                updateStatus();
-            }
-        }));
+        String activity = "write:" + target;
+        statusBar.startActivity(activity, "Écriture de " + target);
+        Performance toWrite = new Performance(perf.toBytes());
+        library.writePerformance(device().get(), bank, number, toWrite)
+                .whenComplete((verified, error) -> SwingUtilities.invokeLater(() -> {
+                    statusBar.endActivity(activity);
+                    if (error != null) {
+                        reportError("Write de " + target, error);
+                        JOptionPane.showMessageDialog(this, "L'écriture de " + target + " a échoué : voir le moniteur "
+                                + "MIDI. Memory Protect est-il sur OFF ?", "Write", JOptionPane.ERROR_MESSAGE);
+                        return;
+                    }
+                    try {
+                        store.save(library, bank);
+                    } catch (RuntimeException e) {
+                        // saved again at the end of the session
+                    }
+                    if (verified) {
+                        monitor.log(Direction.INFO, "Écrit et vérifié : " + target + " « " + toWrite.getName().trim()
+                                + " »");
+                        modified = false;
+                        frontPanel.setLed(FrontPanel.Button.WRITE_COMPARE, false);
+                        updateStatus();
+                    } else {
+                        monitor.log(Direction.INFO, "Write de " + target + " : la performance relue diffère de celle "
+                                + "envoyée");
+                        JOptionPane.showMessageDialog(this, "La banque a été envoyée, mais la performance relue en "
+                                + target + " diffère de celle écrite.", "Write", JOptionPane.WARNING_MESSAGE);
+                    }
+                }));
     }
 
     private void reportError(String action, Throwable error) {

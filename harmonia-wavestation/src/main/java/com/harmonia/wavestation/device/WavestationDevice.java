@@ -205,8 +205,12 @@ public class WavestationDevice {
     static final long WRITE_ACK_TIMEOUT_MS = 2000;
 
     /**
-     * Writes the patch edit buffer to memory. Fails only if the device reports Write Error (memory
-     * protect on); without an answer the result is {@link WriteAck#NO_ANSWER}.
+     * Patch Write command: writes the patch edit buffer to memory. Fails only if the device reports
+     * Write Error (memory protect on); without an answer the result is {@link WriteAck#NO_ANSWER}.
+     * <p>
+     * Warning: the SR tested does not store anything with this command and stops answering for a
+     * few seconds (test T08, December 2026; Edisyn makes the same observation). To store sounds,
+     * send the whole bank ({@link #sendDump}) instead.
      */
     public CompletableFuture<WriteAck> writePatch(WavestationBank bank, int number) {
         return write(WavestationSysex.patchWrite(channel, bank, number), bank);

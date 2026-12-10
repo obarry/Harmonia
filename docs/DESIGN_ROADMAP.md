@@ -371,7 +371,8 @@ On fait la migration **maintenant** : avant d'ajouter des dépendances (FlatLaf,
 - [x] Interface : dialogue de connexion (ports, clavier maître, canal, détection), envoi des paramètres en temps réel, Get / Send / Write, clavier virtuel.
 - [ ] **Validation sur l'appareil** (à faire avec le SR) : détection, Get d'un patch, renvoi, écriture en RAM, paramètres en temps réel, ordre des banques en SysEx.
 - [x] Vérification de MIDI Param à la connexion : lecture du System Setup (structures `system`, `system_ext`, `system_ext_sr`, annexe 4 §5.8–5.10), avertissement (fenêtre et barre d'état, clic pour vérifier à nouveau) quand Param est désactivé. Test T12 pour relever les valeurs de Param.
-- [ ] Activer Param depuis Harmonia (renvoi du System Setup modifié), une fois les valeurs de Param relevées avec T12 ; vérification de Memory Protect.
+- [x] Activer Param depuis Harmonia : valeurs relevées avec T12 (0 DISABLE, 1 RECEIVE, 2 TRANSMIT, 3 RECV&TRANS ; seuls 1 et 3 reçoivent), bouton « Passer sur RECV&TRANS » qui renvoie le System Setup avec ce seul octet changé.
+- [ ] Vérification de Memory Protect avant un Write.
 - [x] Suppression des classes de la preuve de concept (`WaveStationEditor`, `MidiManager`, `MidiInputReceiver`, `SysexDumpCollector`, `WavestationSR`, `PatchFileManager`).
 
 ### Phase 3 – Modèle et codecs Wavestation *(v0.3)*
@@ -387,7 +388,7 @@ On fait la migration **maintenant** : avant d'ajouter des dépendances (FlatLaf,
 - [x] **Catalogue des paramètres** : enum `Parameter` des 484 n° officiels (§5.15), avec groupe, contexte requis (part, onde, effet, point de mix, pas de wave sequence) et nature (valeur, texte, sélecteur, commande, lecture seule). Plages et formats des réglages de part (`PartField`) ; les plages des autres paramètres viendront avec leurs éditeurs (P6, P7).
 - [x] **Contexte d'édition** : `WavestationDevice` envoie CURRENT_PART / CURRENT_WAVE avant un paramètre de part ou d'onde, seulement s'ils changent ; les valeurs en attente ne sont fusionnées qu'à l'intérieur d'un même contexte. Moniteur MIDI : nom officiel des paramètres.
 - [x] En-tête du bloc d'effets de la performance (`PerformanceEffects` : FX1/FX2 y compris effets étendus, série/parallèle, mix 3/4 et leurs modulations).
-- [ ] **Vérification sur l'appareil** avec cet outil : confirmer le codage de Number_Of_Waves, de Mix_X/Y (centre 127), des liens des wave sequences, la numérotation des banques et celle de CURRENT_PART / CURRENT_WAVE (T11).
+- [ ] **Vérification sur l'appareil** avec cet outil : confirmer le codage de Number_Of_Waves, de Mix_X/Y (centre 127), des liens des wave sequences, la numérotation des banques (✅ T02) et celle de CURRENT_PART (✅ 1-8, T11) / CURRENT_WAVE (T11 refait : le premier essai a donné l'onde C pour la valeur 1).
 - [ ] Codecs restants : `multiset` (§5.3–5.5), `system` (§5.8–5.10), gammes (§5.7), Performance Map (§5.11–5.13), paramètres de chaque effet dans le bloc d'effets (P7).
 - [ ] Listes de noms factory (ondes PCM) et **descriptions des Performance Notes** comme métadonnées de recherche.
 
@@ -427,7 +428,8 @@ On fait la migration **maintenant** : avant d'ajouter des dépendances (FlatLaf,
 - [x] Éditeur d'effets : choix de FX1/FX2 (55 effets, dont les 8 effets étendus du SR), série/parallèle, mix 3/4 et leurs modulations, paramètres de chaque effet ; envoi en temps réel (CURRENT_FX puis le paramètre). Bloc d'effets entièrement décodé et ré-encodé (`PerformanceEffects`, tables `EffectCatalog` reprises d'Edisyn et corrigées).
 - [ ] Effets, à vérifier sur l'appareil : valeurs décodées de vraies performances, plages réduites (Enhancer hot spot, temps de chorus / flanger des Dual Mono Delay).
 - [ ] Schéma interactif du routage (bus A–D des parts vers FX1 / FX2).
-- [ ] Write de la performance (enregistrer dans la mémoire du SR les modifications des parts et des effets).
+- [x] Write de la performance par la banque : le SR ignore la commande Write d'un son seul (T08, Edisyn) ; Harmonia relit la banque, y place la performance, renvoie la banque et vérifie. Test T08 refait dans ce sens.
+- [ ] Write d'un patch, par la banque aussi, quand l'éditeur de patch connaîtra toutes les valeurs (phase 6).
 - [ ] Multisets (16 canaux, effets propres), mode PERF / MULTI.
 
 ### Phase 8 – Wave Sequences *(v0.8)*

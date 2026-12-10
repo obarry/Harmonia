@@ -225,6 +225,34 @@ public class SoundLibrary {
                 .thenAccept(dump -> putWaveSequences(bank, Dumps.decodeWaveSequenceBank(dump)));
     }
 
+    /**
+     * Writes a performance into the memory of the device, through its whole bank: the SR does not
+     * store a single performance or patch sent with a Write command (tests T08, Edisyn), but it
+     * stores a bank dump. To change nothing else, the bank is first read again from the device;
+     * the performance replaces its slot, the bank is sent back, and the slot is read again to check.
+     *
+     * @return true if the performance read back is identical to the one written
+     */
+    public CompletableFuture<Boolean> writePerformance(WavestationDevice device, WavestationBank bank, int number,
+            Performance performance) {
+        if (!bank.isWritable()) {
+            return CompletableFuture.failedFuture(
+                    new WavestationDevice.DeviceException(bank.label() + " is a ROM bank"));
+        }
+        byte[] wanted = performance.toBytes();
+        return device.requestPerformanceBank(bank).thenCompose(dump -> {
+            List<Performance> list = new ArrayList<>(Dumps.decodePerformanceBank(dump));
+            list.set(number, new Performance(wanted.clone()));
+            return device.sendDump(Dumps.encodePerformanceBank(list, device.getChannel(), bank))
+                    .thenApply(v -> list);
+        }).thenCompose(list -> device.requestPerformance(bank, number).thenApply(d -> {
+            Performance read = Dumps.decodePerformance(d);
+            list.set(number, read);
+            putPerformances(bank, list);
+            return Arrays.equals(wanted, read.toBytes());
+        }));
+    }
+
     /** The patch from the library, or read from the device (and kept) if unknown. */
     public CompletableFuture<Patch> loadPatch(WavestationDevice device, WavestationBank bank, int number) {
         Optional<Patch> known = patch(bank, number);
