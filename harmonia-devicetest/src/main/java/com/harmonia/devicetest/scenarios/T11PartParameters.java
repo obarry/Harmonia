@@ -58,20 +58,34 @@ public class T11PartParameters implements DeviceTest {
                 + "(et la page TRANSPOSE de la part 1 affiche-t-elle +12) ?");
         ctx.device().setPartParameter(1, Parameter.PART_TRANSPOSE, 0);
 
-        ctx.console().step("Ouvrez maintenant le patch de la part 1 (EDIT), page WAVES.");
+        ctx.console().step("Ouvrez maintenant le patch de la part 1 (EDIT). Il doit avoir 4 ondes (page PATCH : "
+                + "structure à 4 ondes) ; sinon choisissez d'abord une performance dont la part 1 joue un patch à 4 "
+                + "ondes. Puis allez sur la page WAVES.");
         ctx.console().waitEnter("Prêt");
-        ctx.device().setWaveParameter(1, 1, Parameter.WAVE_LEVEL, 0);
-        Thread.sleep(400);
-        List<String> waves = List.of("L'onde A", "L'onde B", "L'onde C", "Aucune", "Je ne sais pas");
-        int wave = ctx.console().choose("Niveau 0 envoyé après CURRENT_WAVE = 1. Quelle onde a maintenant le "
-                + "niveau 0 ?", waves, 1);
-        ctx.entry().note("CURRENT_WAVE = 1, WAVE_LEVEL = 0 → " + waves.get(wave));
-        switch (wave) {
-            case 1 -> ctx.check("CURRENT_WAVE est numéroté 0-3 (A = 0)", true);
-            case 0 -> ctx.check("CURRENT_WAVE est numéroté 1-4 (Harmonia doit envoyer onde + 1)", false);
-            case 3 -> ctx.check("Le SR applique WAVE_LEVEL après CURRENT_WAVE", false);
-            default -> ctx.entry().note("Numérotation de CURRENT_WAVE non déterminée");
+        // a different level for each value of CURRENT_WAVE: the levels read on the SR give the numbering
+        int[] levels = { 11, 22, 33, 44 };
+        for (int w = 0; w < 4; w++) {
+            ctx.device().setWaveParameter(1, w, Parameter.WAVE_LEVEL, levels[w]);
         }
+        Thread.sleep(600);
+        String read = ctx.console().text("Avec haut / bas, lisez le niveau (LEVEL) des ondes A, B, C et D, et tapez-les "
+                + "dans cet ordre séparés par des espaces (ex. 11 22 33 44) :");
+        String[] values = read.trim().split("[\\s,;]+");
+        StringBuilder map = new StringBuilder("CURRENT_WAVE → onde\n");
+        boolean expected = values.length == 4;
+        for (int w = 0; w < 4; w++) {
+            String found = "?";
+            for (int k = 0; k < values.length && k < 4; k++) {
+                if (values[k].equals(Integer.toString(levels[w]))) {
+                    found = Character.toString('A' + k);
+                }
+            }
+            map.append(w).append(" → ").append(found).append('\n');
+            expected &= found.equals(Character.toString('A' + w));
+        }
+        ctx.show(map.toString());
+        ctx.entry().note("Niveaux lus A B C D : " + read);
+        ctx.check("CURRENT_WAVE 0, 1, 2, 3 = ondes A, B, C, D (numérotation utilisée par Harmonia)", expected);
         ctx.console().step("Ces changements ne sont que dans le tampon d'édition : rechargez la performance "
                 + "sans écrire pour retrouver l'original.");
     }

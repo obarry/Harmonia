@@ -391,6 +391,11 @@ public class PerformanceEditorPanel extends JPanel implements EditorView {
         }
     }
 
+    /** The performance shown (the editable copy), or null. */
+    public Performance getPerformance() {
+        return performance;
+    }
+
     /** Selected part, or null. */
     public Part getSelectedPart() {
         return selected;

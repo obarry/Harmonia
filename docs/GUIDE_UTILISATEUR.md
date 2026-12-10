@@ -19,7 +19,7 @@
 | 10 | [Multisets](#10-multisets) | 🚧 |
 | 11 | [MIDI et réglages globaux](#11-midi-et-réglages-globaux) | 🚧 |
 | 12 | [Jouer : clavier maître et clavier à l'écran](#12-jouer--clavier-maître-et-clavier-à-lécran) | ✅ |
-| 13 | [Écrire dans le SR](#13-écrire-dans-le-sr) | 🔨 patchs seulement |
+| 13 | [Écrire dans le SR](#13-écrire-dans-le-sr) | 🔨 performances |
 | 14 | [Petits écrans](#14-petits-écrans) | ✅ |
 | 15 | [Raccourcis](#15-raccourcis) | ✅ |
 | 16 | [Dépannage](#16-dépannage) | ✅ |
@@ -31,7 +31,7 @@
 
 ```mermaid
 flowchart TD
-    A["🔌 Brancher<br/>MIDI IN + OUT"] --> B["⚙️ Sur le SR<br/>MIDI › Param activé"]
+    A["🔌 Brancher<br/>MIDI IN + OUT"] --> B["⚙️ Sur le SR<br/>MIDI › Param = RECV&TRANS"]
     B --> C["🎛️ Harmonia<br/>MIDI… › Détecter › Connecter"]
     C --> D["⏳ 1re fois : lecture<br/>de la mémoire (~4 min)"]
     D --> E["🎹 Choisir une performance<br/>et jouer"]
@@ -39,7 +39,7 @@ flowchart TD
 ```
 
 1. **Câbles** : MIDI OUT du SR → entrée MIDI de l'ordinateur, sortie MIDI de l'ordinateur → MIDI IN du SR.
-2. **Sur le SR** : *MIDI/GLOBAL › page MIDI › Param* sur une valeur autre que **Disabled** (de préférence réception et émission). Sans ce réglage, le SR ignore toute l'édition (Harmonia vous prévient, voir [§16](#16-dépannage)).
+2. **Sur le SR** : *MIDI/GLOBAL › page MIDI › Param* sur **RECV&TRANS** (ou RECEIVE). Sur DISABLE ou TRANSMIT, le SR ignore toute l'édition : Harmonia le détecte et propose de corriger d'un clic (voir [§3](#3-connexion-au-sr)).
 3. **Dans Harmonia** : bouton **MIDI…**, choisissez les ports, **Détecter le SR**, puis **Connecter**. C'est retenu pour la suite.
 4. **Première connexion** : Harmonia lit toute la mémoire du SR en arrière-plan. Vous pouvez déjà travailler.
 5. **Jouez** : choisissez une performance dans le Librarian, jouez sur votre clavier maître, tournez les boutons.
@@ -80,7 +80,7 @@ flowchart TD
 | **Canal de base** | Le canal du SR ; **Détecter le SR** le trouve tout seul |
 
 - **Détecter le SR** interroge l'appareil (Device Inquiry) : canal et version système.
-- À la connexion, Harmonia **vérifie MIDI › Param**. S'il est désactivé, une fenêtre l'explique et un avertissement reste dans la barre d'état. Corrigez sur le SR, puis cliquez sur l'avertissement pour vérifier à nouveau.
+- À la connexion, Harmonia **vérifie MIDI › Param**. S'il est sur DISABLE ou TRANSMIT, une fenêtre propose **Passer sur RECV&TRANS** : Harmonia renvoie au SR ses réglages système avec ce seul réglage changé, puis vérifie. Sinon, un avertissement reste dans la barre d'état ; un clic dessus relit les réglages et repropose la correction.
 
 ![Barre d'état : lecture en cours et avertissement](images/guide/statusbar.png)
 
@@ -94,7 +94,7 @@ Harmonia garde **une copie de toute la mémoire du SR** : naviguer ne demande pl
 |---|---|
 | **1re connexion** | Lecture de toutes les banques en arrière-plan : RAM d'abord, puis carte et ROM (~4 min). Chaque banque est enregistrée dès qu'elle est lue. |
 | **Démarrages suivants** | La copie est rechargée immédiatement, même sans SR branché. |
-| **Write** | L'emplacement écrit est relu : la copie reste identique au SR. |
+| **Write** | La banque écrite est relue : la copie reste identique au SR. |
 | **Changement de performance sur le SR** | Le SR envoie la performance ; Harmonia met sa copie à jour. |
 | **Relire** / **Tout relire** | Relit la banque affichée, ou tout le SR, s'il a été modifié sans Harmonia. |
 
@@ -210,16 +210,23 @@ Les réglages s'appliquent à la **part dont le patch est ouvert**.
 
 ## 13. Écrire dans le SR
 
-| Action | Effet |
-|---|---|
-| **Get** | Relit le patch courant depuis le SR |
-| **Send** | Renvoie le dernier patch lu dans le tampon d'édition du SR |
-| **Write** | Enregistre le tampon d'édition dans l'emplacement RAM choisi, après confirmation, puis le relit pour preuve (« Relu : RAM1:02 … » dans le moniteur) |
+**Write** (bouton, WRITE/CMP de la façade ou Ctrl+Maj+W), depuis la page **Performance** ou **Effects** : enregistre la performance telle que vous l'avez modifiée (parts et effets).
+
+1. Choisissez l'emplacement : celui de la performance, ou un autre (RAM1–3, CARD). Harmonia affiche le nom de la performance qui sera remplacée.
+2. Harmonia **relit la banque**, y place votre performance, **renvoie toute la banque**, puis relit l'emplacement pour vérifier (environ 20 s). Le moniteur affiche « Écrit et vérifié ».
+
+> [!NOTE]
+> Pourquoi toute la banque ? Le SR ignore la commande d'écriture d'un son seul (testé). Il enregistre en revanche une banque entière. En la relisant juste avant, Harmonia ne change rien d'autre.
 
 > [!WARNING]
 > **Write remplace le son en mémoire.** Les banques ROM ne s'écrivent pas. *Memory Protect* doit être sur OFF sur le SR.
 
-🚧 *À venir : Write de la performance, comparaison A/B avec l'original.*
+| Action | Effet |
+|---|---|
+| **Get** | Relit le patch courant depuis le SR |
+| **Send** | Renvoie le dernier patch lu dans le tampon d'édition du SR |
+
+🚧 *À venir : Write d'un patch (avec l'éditeur de patch complet, phase 6), comparaison A/B avec l'original.*
 
 ---
 
@@ -256,10 +263,10 @@ Sur un portable (ou avec une mise à l'échelle Windows élevée), Harmonia s'ad
 
 | Symptôme | Cause et solution |
 |---|---|
-| **Les sons se choisissent, mais tourner un bouton ne change rien** | *MIDI › Param* est sur **Disabled** sur le SR. Choisissez une autre valeur (réception et émission) ; cliquez sur l'avertissement de la barre d'état pour vérifier. |
+| **Les sons se choisissent, mais tourner un bouton ne change rien** | *MIDI › Param* est sur DISABLE ou TRANSMIT : cliquez sur l'avertissement de la barre d'état, puis **Passer sur RECV&TRANS**. |
 | Rien ne passe, le moniteur ne montre aucun IN | Ports inversés ou mauvais canal : **MIDI… › Détecter le SR**. |
 | « Lecture du SR… » dure plusieurs minutes | Normal à la première connexion : toute la mémoire passe par MIDI. Ensuite, c'est instantané. |
-| Write : « le SR ne confirme pas » | Normal avec le SR : Harmonia relit l'emplacement et affiche son nom comme preuve. |
+| Write échoue | *Memory Protect* est-il sur OFF (MIDI/GLOBAL › GLOBAL) ? Le moniteur MIDI détaille l'étape en échec. |
 | Les noms ne correspondent plus au SR | Le SR a été modifié sans Harmonia : **Tout relire**. |
 | Des contrôles sont coupés en bas | Voir [Petits écrans](#14-petits-écrans). |
 | Pas de logo Korg sur la façade | Harmonia ne le fournit pas : mettez votre propre image dans `~/.harmonia/logo.png`. |
@@ -271,7 +278,8 @@ Sur un portable (ou avec une mise à l'échelle Windows élevée), Harmonia s'ad
 `harmonia-devicetest` est un outil en console qui vérifie Harmonia avec un vrai SR. Il vous guide pas à pas, vous répondez **o / n / ?**, et il produit un rapport Markdown, avec les dumps reçus et vos photos de l'écran du SR, dans `device-tests/<date>/`.
 
 ```
-mvn -q -pl harmonia-devicetest exec:java -Dexec.args="--only T11,T12"
+mvn -q install -DskipTests
+mvn -q -pl harmonia-devicetest exec:java "-Dexec.args=--only T11,T12"
 ```
 
 La liste des tests (T01 à T12) est dans le [README](../README.md#testing-with-the-device).

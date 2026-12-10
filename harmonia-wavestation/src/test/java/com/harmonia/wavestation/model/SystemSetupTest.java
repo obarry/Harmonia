@@ -25,11 +25,16 @@ class SystemSetupTest {
         data[7] = 4;              // midi_base: channel 5
         data[10] = 0;             // param_enable: disabled
         SystemSetup setup = new SystemSetup(data);
-        assertFalse(setup.isParamEnabled());
+        assertFalse(setup.isParamReceived());
         assertEquals(4, setup.getMidiBase());
-        setup.setParamEnable(1);
-        assertTrue(setup.isParamEnabled());
-        assertEquals(1, setup.toBytes()[10]);
+        setup.setParamEnable(SystemSetup.PARAM_TRANSMIT);       // transmits only: still ignores what it receives
+        assertFalse(setup.isParamReceived());
+        setup.setParamEnable(SystemSetup.PARAM_RECEIVE);
+        assertTrue(setup.isParamReceived());
+        setup.setParamEnable(SystemSetup.PARAM_RECEIVE_AND_TRANSMIT);
+        assertTrue(setup.isParamReceived());
+        assertEquals(3, setup.toBytes()[10]);
+        assertEquals("RECV&TRANS", SystemSetup.paramName(3));
     }
 
     @Test

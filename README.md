@@ -58,14 +58,14 @@ What works with the device today:
 | Edit a part (Performance page) | Patch played, level, effect bus, transposition, detune, delay, key and velocity zones, voice and play modes: sent to the SR in real time (the part is selected first with CURRENT_PART) |
 | Effects page | FX1 and FX2 (all 55 effects of the SR), series or parallel, mix 3 / mix 4 and their modulation, and every parameter of each effect: sent to the SR in real time |
 | Zone map (Performance page) | One bar per part over the 128 notes: splits and layers at a glance; drag the ends of a bar to change its key zone; notes played on the master keyboard are lit |
-| Connection | Harmonia reads the global settings of the SR and warns (dialog and status bar) when **MIDI › Param** is disabled: the SR then ignores all real-time editing |
+| Connection | Harmonia reads the global settings of the SR and warns (dialog and status bar) when **MIDI › Param** does not receive (DISABLE or TRANSMIT): the SR then ignores all real-time editing. One click switches it to RECV&TRANS |
 | First connection | Harmonia reads the whole memory of the SR in the background (about 4 min; RAM banks first), with a discreet progress text in the status bar. Each bank is saved on disk as soon as it is read |
 | Next starts | The copy saved on disk (`~/.harmonia/library/`, one standard `.syx` file per bank) is loaded at once: browsing performances and patches no longer asks the SR anything |
 | **Relire** / **Tout relire** (Librarian) | Reads the current bank, or every bank, again from the SR: useful if the SR was changed without Harmonia |
 | Double-click a part | Opens the patch it plays, like EDIT on the device |
 | **Get** | Reads the current patch again from the SR |
 | **Send** | Sends the last patch read back to the SR edit buffer and waits for its acknowledgement |
-| **Write** | Stores the SR edit buffer in the selected RAM location, after confirmation; the location is then read back to keep the local copy aligned |
+| **Write** (Performance or Effects page) | Stores the performance as edited (parts and effects) in the RAM location chosen. The SR ignores the Write command for a single sound, so Harmonia reads the bank again, puts the performance in its slot, sends the whole bank back and reads the slot to check (about 20 s). Writing a patch comes with the full patch editor (phase 6) |
 | On-screen keyboard | Plays notes on the SR |
 
 Without a device, Harmonia runs in demonstration mode and the MIDI monitor shows the messages that would be sent.
@@ -76,12 +76,13 @@ Without a device, Harmonia runs in demonstration mode and the MIDI monitor shows
 
 ```
 mvn install
+mvn -q install -DskipTests                                     # the test tool uses the installed modules
 mvn -q -pl harmonia-devicetest exec:java                      # all tests
-mvn -q -pl harmonia-devicetest exec:java -Dexec.args="--only T02,T04"
-mvn -q -pl harmonia-devicetest exec:java -Dexec.args="--list"
+mvn -q -pl harmonia-devicetest exec:java "-Dexec.args=--only T02,T04"
+mvn -q -pl harmonia-devicetest exec:java "-Dexec.args=--list"
 ```
 
-In Eclipse: run `com.harmonia.devicetest.DeviceTestRunner` as a Java application (if accents are garbled in the console, add the VM argument `-Dstdout.encoding=UTF-8`).
+The quotes around `-Dexec.args=…` are needed in PowerShell. In Eclipse: run `com.harmonia.devicetest.DeviceTestRunner` as a Java application (if accents are garbled in the console, add the VM argument `-Dstdout.encoding=UTF-8`).
 
 | Test | Checks |
 |------|--------|
@@ -92,11 +93,11 @@ In Eclipse: run `com.harmonia.devicetest.DeviceTestRunner` as a Java application
 | T05 | Whole bank dumps: checksums, decoding, byte-identical re-encoding |
 | T06 | Real-time parameter change (filter cutoff) |
 | T07 | Sending a patch to the edit buffer, Data Load Complete acknowledgement |
-| T08 | Writing a patch to RAM (backed up and restored) |
+| T08 | Writing a performance to RAM through its bank (bank backed up and restored) |
 | T09 | Messages sent by the SR from its front panel (program changes, parameters) |
 | T10 | Master keyboard forwarded to the SR (MIDI thru) |
-| T11 | Part and wave parameters after CURRENT_PART / CURRENT_WAVE, and their numbering |
-| T12 | System Setup dump: basic channel and the values of MIDI › Param |
+| T11 | Part and wave parameters after CURRENT_PART / CURRENT_WAVE, and their numbering (parts 1-8 confirmed) |
+| T12 | System Setup dump: basic channel and the values of MIDI › Param (0 DISABLE, 1 RECEIVE, 2 TRANSMIT, 3 RECV&TRANS, confirmed) |
 
 ## Using the interface
 

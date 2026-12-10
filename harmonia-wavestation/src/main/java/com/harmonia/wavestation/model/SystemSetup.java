@@ -30,18 +30,38 @@ public final class SystemSetup {
         system.set(field, value);
     }
 
-    /** MIDI › Param: 0 when the SR ignores parameter changes (Disabled). */
+    /** MIDI › Param values, as measured on the device (test T12). */
+    public static final int PARAM_DISABLED = 0;
+    public static final int PARAM_RECEIVE = 1;
+    public static final int PARAM_TRANSMIT = 2;
+    public static final int PARAM_RECEIVE_AND_TRANSMIT = 3;
+
+    /** MIDI › Param: 0 disabled, 1 receive, 2 transmit, 3 receive and transmit. */
     public int getParamEnable() {
         return system.get("param_enable");
     }
 
-    /** True if the SR applies the parameter changes it receives. */
-    public boolean isParamEnabled() {
-        return getParamEnable() != 0;
+    /**
+     * True if the SR applies the parameter changes it receives (RECEIVE or RECV&TRANS). With
+     * DISABLE or TRANSMIT, real-time editing is silently ignored.
+     */
+    public boolean isParamReceived() {
+        return (getParamEnable() & PARAM_RECEIVE) != 0;
     }
 
     public void setParamEnable(int value) {
         system.set("param_enable", value);
+    }
+
+    /** Name shown by the SR for a MIDI › Param value. */
+    public static String paramName(int value) {
+        return switch (value) {
+            case PARAM_DISABLED -> "DISABLE";
+            case PARAM_RECEIVE -> "RECEIVE";
+            case PARAM_TRANSMIT -> "TRANSMIT";
+            case PARAM_RECEIVE_AND_TRANSMIT -> "RECV&TRANS";
+            default -> "? (" + value + ")";
+        };
     }
 
     /** MIDI basic channel, 0-15. */
@@ -59,7 +79,7 @@ public final class SystemSetup {
 
     @Override
     public String toString() {
-        return "System setup: MIDI base " + (getMidiBase() + 1) + ", param " + getParamEnable() + " (" + data.length
+        return "System setup: MIDI base " + (getMidiBase() + 1) + ", param " + paramName(getParamEnable()) + " (" + data.length
                 + " bytes)";
     }
 }
