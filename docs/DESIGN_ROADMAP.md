@@ -370,7 +370,8 @@ On fait la migration **maintenant** : avant d'ajouter des dépendances (FlatLaf,
 - [x] **Moniteur MIDI** réel (décodage des messages Wavestation) et **MIDI Thru** clavier → SR (rechanalisé sur le canal du SR).
 - [x] Interface : dialogue de connexion (ports, clavier maître, canal, détection), envoi des paramètres en temps réel, Get / Send / Write, clavier virtuel.
 - [ ] **Validation sur l'appareil** (à faire avec le SR) : détection, Get d'un patch, renvoi, écriture en RAM, paramètres en temps réel, ordre des banques en SysEx.
-- [ ] Assistant de connexion : vérification de MIDI Param et de Memory Protect (lecture du System Setup, phase 3).
+- [x] Vérification de MIDI Param à la connexion : lecture du System Setup (structures `system`, `system_ext`, `system_ext_sr`, annexe 4 §5.8–5.10), avertissement (fenêtre et barre d'état, clic pour vérifier à nouveau) quand Param est désactivé. Test T12 pour relever les valeurs de Param.
+- [ ] Activer Param depuis Harmonia (renvoi du System Setup modifié), une fois les valeurs de Param relevées avec T12 ; vérification de Memory Protect.
 - [x] Suppression des classes de la preuve de concept (`WaveStationEditor`, `MidiManager`, `MidiInputReceiver`, `SysexDumpCollector`, `WavestationSR`, `PatchFileManager`).
 
 ### Phase 3 – Modèle et codecs Wavestation *(v0.3)*
@@ -423,7 +424,10 @@ On fait la migration **maintenant** : avant d'ajouter des dépendances (FlatLaf,
 - [x] Choix du patch de chaque part (banque + patch, noms tirés de la copie locale), envoyé en temps réel (PART_PATCH_BANK puis PART_PATCH_NUM).
 - [x] **Carte des zones** : une barre par part sur les 128 notes (splits et layers d'un coup d'œil), extrémités déplaçables à la souris, notes du clavier maître affichées, zone de vélocité indiquée.
 - [ ] Ajout et suppression de parts : à valider d'abord sur l'appareil (comportement du SR pour une part vide).
-- [ ] Éditeur d'effets : sélection FX1/FX2, routage série/parallèle et bus A–D en schéma interactif, FX MIX, paramètres de chaque type d'effet.
+- [x] Éditeur d'effets : choix de FX1/FX2 (55 effets, dont les 8 effets étendus du SR), série/parallèle, mix 3/4 et leurs modulations, paramètres de chaque effet ; envoi en temps réel (CURRENT_FX puis le paramètre). Bloc d'effets entièrement décodé et ré-encodé (`PerformanceEffects`, tables `EffectCatalog` reprises d'Edisyn et corrigées).
+- [ ] Effets, à vérifier sur l'appareil : valeurs décodées de vraies performances, plages réduites (Enhancer hot spot, temps de chorus / flanger des Dual Mono Delay).
+- [ ] Schéma interactif du routage (bus A–D des parts vers FX1 / FX2).
+- [ ] Write de la performance (enregistrer dans la mémoire du SR les modifications des parts et des effets).
 - [ ] Multisets (16 canaux, effets propres), mode PERF / MULTI.
 
 ### Phase 8 – Wave Sequences *(v0.8)*
@@ -431,6 +435,10 @@ On fait la migration **maintenant** : avant d'ajouter des dépendances (FlatLaf,
 - [ ] Éditeur **timeline** : pas = blocs (durée = largeur, crossfade = biseau, niveau = hauteur), boucle visuelle, compteur de pas utilisés sur les 500 de la banque.
 - [ ] Édition pas à pas via les commandes d'insertion et de suppression (459/460), ou réécriture de banque.
 - [ ] Solo d'un pas (465), prévisualisation, synchro MIDI clock.
+
+### Backlog (idées hors phases)
+
+- [ ] **Joystick de mélange vectoriel** : le SR n'a pas de joystick (contrairement au Wavestation clavier). Un joystick à l'écran, affiché à la demande (à côté du clavier ou dans une fenêtre flottante), piloté à la souris, au clavier, voire par une manette ou un contrôleur MIDI, qui envoie les mouvements AC / BD au SR (sources de modulation Joystick AC / BD, voir aussi « Vector pad = joystick » dans les propositions bonus). À concevoir à part : emplacement, commande, messages MIDI à envoyer.
 
 ### Phase 9 – Finitions et release 1.0
 

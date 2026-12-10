@@ -28,6 +28,25 @@ public class WrapLayout extends FlowLayout {
         return layoutSize(target, true);
     }
 
+    /**
+     * The preferred height depends on the width, which is only known once the container has been
+     * laid out: if the number of rows changes, the container asks for a new layout.
+     */
+    @Override
+    public void layoutContainer(Container target) {
+        super.layoutContainer(target);
+        if (target.getWidth() > 0) {
+            int height = layoutSize(target, true).height;
+            Object last = ((javax.swing.JComponent) target).getClientProperty(WrapLayout.class);
+            if (!Integer.valueOf(height).equals(last)) {
+                ((javax.swing.JComponent) target).putClientProperty(WrapLayout.class, height);
+                if (height != target.getHeight()) {
+                    SwingUtilities.invokeLater(target::revalidate);
+                }
+            }
+        }
+    }
+
     @Override
     public Dimension minimumLayoutSize(Container target) {
         Dimension d = layoutSize(target, false);

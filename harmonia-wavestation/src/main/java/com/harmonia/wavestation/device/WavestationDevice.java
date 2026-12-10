@@ -42,6 +42,8 @@ public class WavestationDevice {
     private int currentPart;
     /** Wave selected on the device with CURRENT_WAVE (0-3), -1 if unknown. */
     private int currentWave = -1;
+    /** Effect selected on the device with CURRENT_FX (1-2), 0 if unknown. */
+    private int currentFx;
     /**
      * Incremented each time the context changes on the device (part, wave, performance, dump):
      * waiting values of a parameter are only merged within the same context, never across a
@@ -120,6 +122,7 @@ public class WavestationDevice {
                 dump(MessageType.WAVE_SEQUENCE_BANK_DUMP, bank, -1));
     }
 
+    /** Global settings (System Setup dump, decoded by {@code Dumps.decodeSystemSetup}). */
     public CompletableFuture<byte[]> requestSystemSetup() {
         return request(WavestationSysex.systemSetupRequest(channel), dump(MessageType.SYSTEM_SETUP_DUMP, null, -1));
     }
@@ -321,6 +324,27 @@ public class WavestationDevice {
     }
 
     /**
+     * Changes a parameter of effect 1 or 2 of the current performance ({@link Parameter.Scope#FX}):
+     * CURRENT_FX is sent first when the other effect is selected on the device.
+     *
+     * @param fx effect 1 or 2
+     */
+    public synchronized void setEffectParameter(int fx, Parameter parameter, int value) {
+        requireScope(parameter, Parameter.Scope.FX);
+        if (fx != 1 && fx != 2) {
+            throw new IllegalArgumentException("effect must be 1 or 2: " + fx);
+        }
+        if (fx != currentFx) {
+            queue.send(WavestationSysex.parameterChange(channel, Parameter.CURRENT_FX.number(),
+                    WavestationSysex.signed(fx)));
+            currentFx = fx;
+            epoch++;
+        }
+        queue.sendCoalesced("param:" + parameter.number() + "#" + epoch,
+                WavestationSysex.parameterChange(channel, parameter.number(), WavestationSysex.signed(value)));
+    }
+
+    /**
      * Selects the part edited on the device (CURRENT_PART), if it is not already selected.
      * Values 1-8, as shown on the device (to be confirmed with test T11).
      */
@@ -358,6 +382,7 @@ public class WavestationDevice {
     public synchronized void forgetEditContext() {
         currentPart = 0;
         currentWave = -1;
+        currentFx = 0;
         epoch++;
     }
 

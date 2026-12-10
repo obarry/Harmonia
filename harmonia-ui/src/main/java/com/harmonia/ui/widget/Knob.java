@@ -235,7 +235,11 @@ public class Knob extends JComponent {
 
     @Override
     public Dimension getPreferredSize() {
-        return new Dimension(Math.max(diameter + 26, 64), diameter + 14 + 32);
+        // wide enough for the label (long names of effect parameters), within reason
+        Font font = getFont() != null ? getFont() : javax.swing.UIManager.getFont("Label.font");
+        int labelWidth = font == null ? 0
+                : getFontMetrics(font.deriveFont(Font.PLAIN, 10f)).stringWidth(label.toUpperCase()) + 8;
+        return new Dimension(Math.min(140, Math.max(Math.max(diameter + 26, 64), labelWidth)), diameter + 14 + 32);
     }
 
     @Override

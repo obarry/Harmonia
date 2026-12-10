@@ -66,6 +66,14 @@ public final class Performance {
         return new PerformanceEffects(getEffectsBlock());
     }
 
+    /** Stores edited effects back into the performance. */
+    public void setEffects(PerformanceEffects effects) {
+        byte[] fx = effects.toBlock();
+        for (int i = 0; i < fx.length; i++) {
+            struct.set("Fx_Perf_Block[" + i + "]", fx[i]);
+        }
+    }
+
     /** Raw effects block (21 bytes). */
     public byte[] getEffectsBlock() {
         byte[] fx = new byte[21];

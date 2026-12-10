@@ -207,4 +207,17 @@ class WavestationDeviceTest {
         assertTrue(queue.awaitEmpty(1000));
         assertEquals("3=Ski Jam", param(sent.get(0)));
     }
+
+    @Test
+    void effectParametersSelectTheEffectFirst() throws Exception {
+        device.setEffectParameter(2, Parameter.FX_PARAM2, -5);
+        device.setEffectParameter(2, Parameter.FX_UPARAM3, 40);
+        device.setEffectParameter(1, Parameter.FX_PARAM2, 7);
+        device.setParameter(Parameter.FX_MIX_3, 6);
+        assertTrue(queue.awaitEmpty(1000));
+        List<String> params = sent.stream().map(WavestationDeviceTest::param).toList();
+        assertEquals(List.of("266=+2", "318=-5", "305=+40", "266=+1", "318=+7", "260=+6"), params);
+        assertThrows(IllegalArgumentException.class, () -> device.setEffectParameter(3, Parameter.FX_PARAM2, 0));
+        assertThrows(IllegalArgumentException.class, () -> device.setEffectParameter(1, Parameter.FX_MIX_3, 0));
+    }
 }

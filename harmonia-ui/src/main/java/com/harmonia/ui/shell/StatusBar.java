@@ -29,6 +29,8 @@ public class StatusBar extends JPanel {
     private final JLabel connection = label();
     private final JLabel right = label();
     private final JLabel activity = label();
+    private final JLabel warning = label();
+    private Runnable onWarningClick = () -> { };
     private final JPanel views = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
     /** Activities in progress, by key; the most recent one is shown. */
     private final Map<String, String> activities = new LinkedHashMap<>();
@@ -43,6 +45,16 @@ public class StatusBar extends JPanel {
         left.setOpaque(false);
         left.add(connectionLed);
         left.add(connection);
+        warning.setForeground(HarmoniaColors.WRITE);
+        warning.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        warning.setVisible(false);
+        warning.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                onWarningClick.run();
+            }
+        });
+        left.add(warning);
         add(left, BorderLayout.WEST);
         activity.setForeground(HarmoniaColors.ACCENT);
         activity.setHorizontalAlignment(JLabel.CENTER);
@@ -65,6 +77,22 @@ public class StatusBar extends JPanel {
         b.addItemListener(e -> onChange.accept(b.isSelected()));
         views.add(b);
         return b;
+    }
+
+    /**
+     * Shows a warning next to the connection state (null hides it). Clicking it runs the action,
+     * e.g. checking the device again.
+     */
+    public void setWarning(String text, String tooltip, Runnable onClick) {
+        warning.setVisible(text != null);
+        warning.setText(text == null ? "" : "\u26A0 " + text);
+        warning.setToolTipText(tooltip);
+        onWarningClick = onClick == null ? () -> { } : onClick;
+    }
+
+    /** Warning shown, or null (for tests). */
+    String warningText() {
+        return warning.isVisible() ? warning.getText() : null;
     }
 
     /**

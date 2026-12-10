@@ -384,6 +384,13 @@ public class PerformanceEditorPanel extends JPanel implements EditorView {
         section.repaint();
     }
 
+    /** Updates the effects line (after a change in the effects editor). */
+    public void refreshEffects() {
+        if (performance != null) {
+            effects.setText("Effets :  " + performance.getEffects().summary());
+        }
+    }
+
     /** Selected part, or null. */
     public Part getSelectedPart() {
         return selected;

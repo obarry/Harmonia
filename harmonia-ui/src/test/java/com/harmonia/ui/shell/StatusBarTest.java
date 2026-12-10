@@ -20,4 +20,14 @@ class StatusBarTest {
         bar.endActivity("read");
         assertEquals("", bar.activityText());
     }
+
+    @Test
+    void warningIsShownAndCleared() {
+        StatusBar bar = new StatusBar();
+        int[] clicks = new int[1];
+        bar.setWarning("Param désactivé", "tip", () -> clicks[0]++);
+        assertEquals("\u26A0 Param désactivé", bar.warningText());
+        bar.setWarning(null, null, null);
+        assertEquals(null, bar.warningText());
+    }
 }
