@@ -336,6 +336,7 @@ flowchart LR
     P4 --> P6
     P6 --> P8[P8 Wave Sequences]
     P8 --> P9[P9 Release 1.0]
+    P9 -.-> P10[P10 Plugin compagnon DAW]
 ```
 
 ### Phase 0 – Remise à plat *(v0.0.1)*
@@ -448,6 +449,36 @@ On fait la migration **maintenant** : avant d'ajouter des dépendances (FlatLaf,
 - [ ] Installeurs **jpackage** (Windows `.msi`, macOS, Linux) via GitHub Releases.
 - [ ] Documentation utilisateur, captures, vidéo de démo.
 - [ ] Traduction de toute la documentation en anglais (README ✅, ce document à faire).
+
+### Phase 10 – Plugin compagnon pour DAW *(après la 1.0, idée à mûrir)*
+
+**Objectif.** Intégrer Harmonia dans un DAW sans réécrire l'application : le projet du DAW mémorise l'état du SR (*total recall*) et les paramètres deviennent automatisables.
+
+**Pourquoi pas un plugin 100 % Java.** Un plugin est une bibliothèque native chargée dans le processus du DAW. Y embarquer une JVM (stub JNI) est fragile : une seule JVM par processus, conflits possibles entre plugins Java, interface Swing difficile à intégrer dans la fenêtre fournie par l'hôte (surtout sur macOS). Les wrappers Java existants (jVSTwRapper) ne gèrent que VST 2.4, format que Steinberg ne licencie plus.
+
+**Le point dur : le SysEx.** Dans un plugin, les ports MIDI appartiennent au DAW. VST3 transporte mal le SysEx, et chaque DAW route différemment la sortie MIDI d'un plugin vers le matériel. Sous Windows, les ports WinMM sont exclusifs (le multi-client arrive avec Windows MIDI Services).
+
+**Architecture retenue : un plugin compagnon léger.**
+
+```mermaid
+flowchart LR
+    DAW[DAW] <-->|CLAP / VST3 / AU| PLG[Plugin compagnon<br/>C++, natif]
+    PLG <-->|IPC local<br/>socket / OSC| APP[Harmonia<br/>standalone Java]
+    APP <-->|MIDI / SysEx| SR[Wavestation SR]
+```
+
+- Plugin natif en C++, au format **CLAP**, projeté en VST3 et AUv2 par `clap-wrapper` (ou JUCE).
+- Rôle limité à trois choses : sauvegarder et restaurer un **blob d'état** dans le projet du DAW, exposer des **paramètres automatisables**, dialoguer avec Harmonia en local.
+- **Harmonia garde la main** sur le MIDI/SysEx et sur son interface ; au chargement du projet, il renvoie l'état au SR.
+- Contraintes du thread audio temps réel côté plugin : pas d'allocation, pas de verrou, file sans verrou vers le thread IPC.
+
+**À préserver dès maintenant (coût quasi nul) :**
+
+- [ ] État complet sérialisable en un seul blob versionné (Performance courante + patches utilisés, à terme wave sequences et effets).
+- [ ] Cœur pilotable **sans l'UI** : tout changement de paramètre passe par une API de `harmonia-app` / `harmonia-wavestation`, jamais directement par les contrôles Swing.
+- [ ] Identifiants de paramètres stables (n° officiels de l'enum `Parameter`), réutilisables comme ID de paramètres du plugin.
+
+**À trancher le moment venu :** CLAP + `clap-wrapper` ou JUCE ; protocole IPC (socket TCP local, OSC, JSON) ; lancement automatique d'Harmonia par le plugin ; comportement si Harmonia n'est pas lancé.
 
 ---
 
