@@ -19,7 +19,7 @@
 | 10 | [Multisets](#10-multisets) | 🚧 |
 | 11 | [MIDI et réglages globaux](#11-midi-et-réglages-globaux) | 🚧 |
 | 12 | [Jouer : clavier maître et clavier à l'écran](#12-jouer--clavier-maître-et-clavier-à-lécran) | ✅ |
-| 13 | [Écrire dans le SR](#13-écrire-dans-le-sr) | 🔨 performances |
+| 13 | [Écrire dans le SR](#13-écrire-dans-le-sr) | ✅ |
 | 14 | [Petits écrans](#14-petits-écrans) | ✅ |
 | 15 | [Raccourcis](#15-raccourcis) | ✅ |
 | 16 | [Dépannage](#16-dépannage) | ✅ |
@@ -177,7 +177,7 @@ L'éditeur de patch reprend les pages du SR (fil d'Ariane, pages ④, ondes A–
 
 **Les boutons rotatifs** : glisser vers le haut / bas (Maj = fin), molette, **double-clic = valeur d'origine**, flèches et PgUp/PgDn au clavier. L'inspecteur ⑦ donne le nom officiel et la plage.
 
-Les réglages s'appliquent à la **part dont le patch est ouvert**.
+Les réglages s'appliquent à la **part dont le patch est ouvert**, et sont gardés dans le patch affiché : **Write** l'enregistre ([§13](#13-écrire-dans-le-sr)). Avec le sélecteur d'onde sur **All**, un réglage d'onde s'applique aux quatre ondes.
 
 🚧 *À venir (phase 6) : toutes les pages (macros, Amp Mod, LFO 2, pan, pitch, Env 1 Mod, Mix Mod, bus), Undo/Redo, comparaison A/B.*
 
@@ -210,10 +210,11 @@ Les réglages s'appliquent à la **part dont le patch est ouvert**.
 
 ## 13. Écrire dans le SR
 
-**Write** (bouton, WRITE/CMP de la façade ou Ctrl+Maj+W), depuis la page **Performance** ou **Effects** : enregistre la performance telle que vous l'avez modifiée (parts et effets).
+**Write** (bouton, WRITE/CMP de la façade ou Ctrl+Maj+W) enregistre le son tel que vous l'avez modifié : la **performance** (parts et effets) depuis les pages Performance et Effects, le **patch** depuis la page Patch.
 
 1. Choisissez l'emplacement : celui de la performance, ou un autre (RAM1–3, CARD). Harmonia affiche le nom de la performance qui sera remplacée.
-2. Harmonia **relit la banque**, y place votre performance, **renvoie toute la banque**, puis relit l'emplacement pour vérifier (environ 20 s). Le moniteur affiche « Écrit et vérifié ».
+2. Harmonia **relit la banque**, y place votre son, **renvoie toute la banque**, puis relit l'emplacement pour vérifier (20 à 30 s). Le moniteur affiche « Écrit et vérifié ».
+3. Si le SR refuse (*Memory Protect* actif, écran « Writ Prot Err »), Harmonia l'explique et propose de **désactiver la protection et réessayer**.
 
 > [!NOTE]
 > Pourquoi toute la banque ? Le SR ignore la commande d'écriture d'un son seul (testé). Il enregistre en revanche une banque entière. En la relisant juste avant, Harmonia ne change rien d'autre.
@@ -226,7 +227,7 @@ Les réglages s'appliquent à la **part dont le patch est ouvert**.
 | **Get** | Relit le patch courant depuis le SR |
 | **Send** | Renvoie le dernier patch lu dans le tampon d'édition du SR |
 
-🚧 *À venir : Write d'un patch (avec l'éditeur de patch complet, phase 6), comparaison A/B avec l'original.*
+🚧 *À venir : comparaison A/B avec l'original.*
 
 ---
 
@@ -266,7 +267,7 @@ Sur un portable (ou avec une mise à l'échelle Windows élevée), Harmonia s'ad
 | **Les sons se choisissent, mais tourner un bouton ne change rien** | *MIDI › Param* est sur DISABLE ou TRANSMIT : cliquez sur l'avertissement de la barre d'état, puis **Passer sur RECV&TRANS**. |
 | Rien ne passe, le moniteur ne montre aucun IN | Ports inversés ou mauvais canal : **MIDI… › Détecter le SR**. |
 | « Lecture du SR… » dure plusieurs minutes | Normal à la première connexion : toute la mémoire passe par MIDI. Ensuite, c'est instantané. |
-| Write échoue | *Memory Protect* est-il sur OFF (MIDI/GLOBAL › GLOBAL) ? Le moniteur MIDI détaille l'étape en échec. |
+| Write échoue, le SR affiche « Writ Prot Err » | *Memory Protect* est actif : acceptez la proposition de Harmonia, ou passez-le sur OFF dans MIDI/GLOBAL › GLOBAL. |
 | Les noms ne correspondent plus au SR | Le SR a été modifié sans Harmonia : **Tout relire**. |
 | Des contrôles sont coupés en bas | Voir [Petits écrans](#14-petits-écrans). |
 | Pas de logo Korg sur la façade | Harmonia ne le fournit pas : mettez votre propre image dans `~/.harmonia/logo.png`. |

@@ -56,6 +56,8 @@ public class PatchEditorPanel extends JPanel implements EditorView {
     private final List<Binding> bindings = new ArrayList<>();
     private Patch patch;
     private String selectedWave = "A";
+    /** Wave selector on All: a per-wave change applies to the four waves. */
+    private boolean allWaves;
 
     /**
      * A knob bound to a field of the patch structure. A per-wave field ("Cutoff") is read in the
@@ -172,7 +174,8 @@ public class PatchEditorPanel extends JPanel implements EditorView {
         for (int i = 0; i < 4; i++) {
             setBadge(waveBadges[i], "All".equals(wave) || WAVES[i].equals(wave));
         }
-        selectedWave = "All".equals(wave) ? "A" : wave;
+        allWaves = "All".equals(wave);
+        selectedWave = allWaves ? "A" : wave;
         if (patch != null) {
             showValues();
         }
@@ -184,6 +187,7 @@ public class PatchEditorPanel extends JPanel implements EditorView {
      */
     public void showPatch(Patch newPatch) {
         this.patch = newPatch;
+        showing = true;
         int count = newPatch.getWaveCount();
         for (int i = 0; i < 4; i++) {
             String letter = WAVES[i];
@@ -195,6 +199,7 @@ public class PatchEditorPanel extends JPanel implements EditorView {
         for (int point = 0; point < VectorPad.POINTS; point++) {
             vectorPad.setPoint(point, newPatch.getMixAc(point), newPatch.getMixBd(point));
         }
+        showing = false;
         showValues();
     }
 
@@ -202,7 +207,19 @@ public class PatchEditorPanel extends JPanel implements EditorView {
         return patch;
     }
 
+    /** True while the controls are being set from the patch: their changes are not stored. */
+    private boolean showing;
+
     private void showValues() {
+        showing = true;
+        try {
+            showBindings();
+        } finally {
+            showing = false;
+        }
+    }
+
+    private void showBindings() {
         for (Binding b : bindings) {
             String field = b.perWave() ? selectedWave + "." + b.field() : b.field();
             b.knob().setValue(patch.struct().get(field));
@@ -214,8 +231,23 @@ public class PatchEditorPanel extends JPanel implements EditorView {
                 + "<font color='" + (active ? "#ffffff" : "#5d616a") + "'><b>" + source + "</b></font></html>";
     }
 
+    /**
+     * Binds a knob to a field of the patch structure: the knob shows the field, and its changes are
+     * written into the patch (the edited copy), so that the patch can be written to the device.
+     */
     private Knob bind(Knob knob, String field, boolean perWave) {
         bindings.add(new Binding(knob, field, perWave));
+        knob.addChangeListener(e -> {
+            if (!showing && patch != null) {
+                if (!perWave) {
+                    patch.struct().set(field, knob.getValue());
+                } else {
+                    for (String w : allWaves ? WAVES : new String[] { selectedWave }) {
+                        patch.struct().set(w + "." + field, knob.getValue());
+                    }
+                }
+            }
+        });
         return knob;
     }
 
@@ -281,6 +313,9 @@ public class PatchEditorPanel extends JPanel implements EditorView {
             @Override
             public void pointChanged(int point, int ac, int bd) {
                 String lcd = String.format("Pt:%d AC:%+d BD:%+d", point, ac, bd);
+                if (!showing && patch != null) {
+                    patch.setMixPoint(point, ac, bd);
+                }
                 sink.parameterChanged(MockParameter.MIX_AC, String.format("%+d", ac), lcd);
                 sink.parameterChanged(MockParameter.MIX_BD, String.format("%+d", bd), lcd);
             }

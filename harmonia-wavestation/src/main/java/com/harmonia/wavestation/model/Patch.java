@@ -92,6 +92,12 @@ public final class Patch {
         return struct.get("Mix_Y" + point) - MIX_CENTER;
     }
 
+    /** Moves a mix envelope point (coordinates -127..+127). */
+    public void setMixPoint(int point, int ac, int bd) {
+        struct.set("Mix_X" + point, Math.max(-127, Math.min(127, ac)) + MIX_CENTER);
+        struct.set("Mix_Y" + point, Math.max(-127, Math.min(127, bd)) + MIX_CENTER);
+    }
+
     /** Mix envelope time 1-4 (0-99, greater = slower). */
     public int getMixTime(int time) {
         return struct.get("Mix_Rate" + time);

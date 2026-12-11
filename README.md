@@ -65,7 +65,7 @@ What works with the device today:
 | Double-click a part | Opens the patch it plays, like EDIT on the device |
 | **Get** | Reads the current patch again from the SR |
 | **Send** | Sends the last patch read back to the SR edit buffer and waits for its acknowledgement |
-| **Write** (Performance or Effects page) | Stores the performance as edited (parts and effects) in the RAM location chosen. The SR ignores the Write command for a single sound, so Harmonia reads the bank again, puts the performance in its slot, sends the whole bank back and reads the slot to check (about 20 s). Writing a patch comes with the full patch editor (phase 6) |
+| **Write** | Stores the performance (Performance / Effects page) or the patch (Patch page) as edited, in the RAM location chosen. The SR ignores the Write command for a single sound, so Harmonia reads the bank again, puts the sound in its slot, sends the whole bank back and reads the slot to check (20-30 s). If the SR refuses (Memory Protect on, "Writ Prot Err"), Harmonia explains it and can switch the protection off and try again |
 | On-screen keyboard | Plays notes on the SR |
 
 Without a device, Harmonia runs in demonstration mode and the MIDI monitor shows the messages that would be sent.

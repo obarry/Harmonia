@@ -430,7 +430,8 @@ On fait la migration **maintenant** : avant d'ajouter des dépendances (FlatLaf,
 - [ ] Effets, à vérifier sur l'appareil : valeurs décodées de vraies performances, plages réduites (Enhancer hot spot, temps de chorus / flanger des Dual Mono Delay).
 - [ ] Schéma interactif du routage (bus A–D des parts vers FX1 / FX2).
 - [x] Write de la performance par la banque : le SR ignore la commande Write d'un son seul (T08, Edisyn) ; Harmonia relit la banque, y place la performance, renvoie la banque et vérifie. Test T08 refait dans ce sens.
-- [ ] Write d'un patch, par la banque aussi, quand l'éditeur de patch connaîtra toutes les valeurs (phase 6).
+- [x] Write d'un patch par la banque : les réglages de l'éditeur de patch sont gardés dans le patch, les valeurs que le SR calcule (pentes du mix, incréments des LFO) sont recalculées (`PatchDerived`, formules vérifiées sur de vraies banques).
+- [x] Memory Protect : un Write refusé est expliqué (« Writ Prot Err ») et Harmonia propose de désactiver la protection (MEM_PROTECT_INTERNAL / CARD, à vérifier sur l'appareil) puis de réessayer.
 - [ ] Multisets (16 canaux, effets propres), mode PERF / MULTI.
 
 ### Phase 8 – Wave Sequences *(v0.8)*
