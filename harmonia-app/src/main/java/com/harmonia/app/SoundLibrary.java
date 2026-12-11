@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 import com.harmonia.wavestation.device.WavestationDevice;
 import com.harmonia.wavestation.model.Dumps;
 import com.harmonia.wavestation.model.Patch;
+import com.harmonia.wavestation.model.PatchDerived;
 import com.harmonia.wavestation.model.Performance;
 import com.harmonia.wavestation.model.WaveSequenceBank;
 import com.harmonia.wavestation.sysex.MessageType;
@@ -231,7 +232,8 @@ public class SoundLibrary {
      * stores a bank dump. To change nothing else, the bank is first read again from the device;
      * the performance replaces its slot, the bank is sent back, and the slot is read again to check.
      *
-     * @return true if the performance read back is identical to the one written
+     * @return true if the performance read back is identical to the one written; fails with a
+     *         {@link BankNotStoredException} if the SR does not acknowledge the bank (Memory Protect)
      */
     public CompletableFuture<Boolean> writePerformance(WavestationDevice device, WavestationBank bank, int number,
             Performance performance) {
@@ -243,7 +245,7 @@ public class SoundLibrary {
         return device.requestPerformanceBank(bank).thenCompose(dump -> {
             List<Performance> list = new ArrayList<>(Dumps.decodePerformanceBank(dump));
             list.set(number, new Performance(wanted.clone()));
-            return device.sendDump(Dumps.encodePerformanceBank(list, device.getChannel(), bank))
+            return stored(device.sendDump(Dumps.encodePerformanceBank(list, device.getChannel(), bank)), bank)
                     .thenApply(v -> list);
         }).thenCompose(list -> device.requestPerformance(bank, number).thenApply(d -> {
             Performance read = Dumps.decodePerformance(d);
@@ -251,6 +253,46 @@ public class SoundLibrary {
             putPerformances(bank, list);
             return Arrays.equals(wanted, read.toBytes());
         }));
+    }
+
+    /**
+     * Writes a patch into the memory of the device through its whole bank, like
+     * {@link #writePerformance}. The values the device computes (mix envelope slopes, LFO fade-in)
+     * are recomputed first.
+     */
+    public CompletableFuture<Boolean> writePatch(WavestationDevice device, WavestationBank bank, int number,
+            Patch patch) {
+        if (!bank.isWritable()) {
+            return CompletableFuture.failedFuture(
+                    new WavestationDevice.DeviceException(bank.label() + " is a ROM bank"));
+        }
+        Patch copy = new Patch(patch.toBytes());
+        PatchDerived.recompute(copy.struct());
+        byte[] wanted = copy.toBytes();
+        return device.requestPatchBank(bank).thenCompose(dump -> {
+            List<Patch> list = new ArrayList<>(Dumps.decodePatchBank(dump));
+            list.set(number, new Patch(wanted.clone()));
+            return stored(device.sendDump(Dumps.encodePatchBank(list, device.getChannel(), bank)), bank)
+                    .thenApply(v -> list);
+        }).thenCompose(list -> device.requestPatch(bank, number).thenApply(d -> {
+            Patch read = Dumps.decodePatch(d);
+            list.set(number, read);
+            putPatches(bank, list);
+            return Arrays.equals(wanted, read.toBytes());
+        }));
+    }
+
+    /** A bank sent without acknowledgement was not stored: reported as such. */
+    private static CompletableFuture<Void> stored(CompletableFuture<Void> sent, WavestationBank bank) {
+        return sent.exceptionallyCompose(error -> {
+            Throwable cause = error instanceof java.util.concurrent.CompletionException && error.getCause() != null
+                    ? error.getCause() : error;
+            if (cause instanceof java.util.concurrent.TimeoutException) {
+                return CompletableFuture.failedFuture(new BankNotStoredException(
+                        "the SR did not acknowledge bank " + bank.label() + " (Memory Protect on?)", cause));
+            }
+            return CompletableFuture.failedFuture(cause);
+        });
     }
 
     /** The patch from the library, or read from the device (and kept) if unknown. */

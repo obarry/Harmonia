@@ -37,6 +37,7 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 
+import com.harmonia.app.BankNotStoredException;
 import com.harmonia.app.DeviceSession;
 import com.harmonia.app.LibraryStore;
 import com.harmonia.app.LibrarySync;
@@ -800,7 +801,7 @@ public class MainWindow extends JFrame {
     private void displayPatch(Patch patch) {
         loading = true;
         try {
-            patchEditor.showPatch(patch);
+            patchEditor.showPatch(new Patch(patch.toBytes()));   // edited copy: the library mirrors the SR
         } finally {
             loading = false;
         }
@@ -901,44 +902,44 @@ public class MainWindow extends JFrame {
         }));
     }
 
-    /** Write (button, WRITE/CMP, Ctrl+Shift+W): the performance, or the patch, being edited. */
+    /** Write (button, WRITE/CMP, Ctrl+Shift+W): the patch on the Patch page, the performance elsewhere. */
     private void write() {
-        if (section == EditorSection.PATCH || section == EditorSection.WAVE_SEQ) {
-            JOptionPane.showMessageDialog(this,
-                    "L'écriture d'un patch n'est pas encore disponible.\n\n"
-                            + "Le SR n'enregistre pas un patch envoyé seul (commande Write ignorée) : il faut lui\n"
-                            + "renvoyer toute la banque, avec le patch modifié. Harmonia le fera avec l'éditeur de\n"
-                            + "patch complet (phase 6), qui connaîtra toutes les valeurs du patch.\n\n"
-                            + "Les performances, elles, s'écrivent déjà : page Performance ou Effects, puis Write.",
-                    "Write", JOptionPane.INFORMATION_MESSAGE);
+        if (section == EditorSection.WAVE_SEQ) {
+            monitor.log(Direction.INFO, "Write : l'éditeur de wave sequences arrive avec la phase 8");
             return;
         }
-        writePerformance();
+        writeSound(section == EditorSection.PATCH);
     }
 
     /**
-     * Writes the performance shown (parts and effects as edited) into the memory of the SR, at
-     * its location or another one chosen by the user. The SR only stores whole banks: the bank is
-     * read again, the performance put in its slot, the bank sent back, and the slot read to check.
+     * Writes the patch or the performance shown, as edited, into the memory of the SR, at its
+     * location or another one chosen by the user. The SR only stores whole banks: the bank is read
+     * again, the sound put in its slot, the bank sent back, and the slot read to check.
      */
-    private void writePerformance() {
-        Performance perf = performanceEditor.getPerformance();
-        if (perf == null) {
-            monitor.log(Direction.INFO, "Write : choisissez d'abord une performance");
+    private void writeSound(boolean isPatch) {
+        Patch patch = isPatch ? patchEditor.getPatch() : null;
+        Performance perf = isPatch ? null : performanceEditor.getPerformance();
+        if (isPatch ? patch == null : perf == null) {
+            monitor.log(Direction.INFO, "Write : choisissez d'abord " + (isPatch ? "un patch" : "une performance"));
             return;
         }
-        WavestationBank current = WavestationBank.fromLabel(performanceBank).orElse(WavestationBank.RAM1);
+        String what = isPatch ? "le patch" : "la performance";
+        String name = (isPatch ? patch.getName() : perf.getName()).trim();
+        int count = isPatch ? WavestationBank.PATCHES : WavestationBank.PERFORMANCES;
+        WavestationBank current = WavestationBank.fromLabel(isPatch ? patchBank : performanceBank)
+                .orElse(WavestationBank.RAM1);
+        int currentNumber = isPatch ? patchNumber : performanceNumber;
         JComboBox<WavestationBank> bankChoice = new JComboBox<>(java.util.Arrays.stream(WavestationBank.values())
                 .filter(WavestationBank::isWritable).toArray(WavestationBank[]::new));
         bankChoice.setSelectedItem(current.isWritable() ? current : WavestationBank.RAM1);
-        JSpinner numberChoice = new JSpinner(new SpinnerNumberModel(performanceNumber, 0,
-                WavestationBank.PERFORMANCES - 1, 1));
+        JSpinner numberChoice = new JSpinner(new SpinnerNumberModel(Math.min(currentNumber, count - 1), 0, count - 1, 1));
         JLabel replaced = new JLabel();
         Runnable updateReplaced = () -> {
             WavestationBank b = (WavestationBank) bankChoice.getSelectedItem();
             int n = (Integer) numberChoice.getValue();
-            replaced.setText("Remplace : " + library.performance(b, n).map(p -> "« " + p.getName().trim() + " »")
-                    .orElse("(emplacement non lu)"));
+            Optional<String> old = isPatch ? library.patch(b, n).map(Patch::getName)
+                    : library.performance(b, n).map(Performance::getName);
+            replaced.setText("Remplace : " + old.map(o -> "« " + o.trim() + " »").orElse("(emplacement non lu)"));
         };
         bankChoice.addActionListener(e -> updateReplaced.run());
         numberChoice.addChangeListener(e -> updateReplaced.run());
@@ -947,52 +948,89 @@ public class MainWindow extends JFrame {
         where.add(new JLabel("Emplacement :"));
         where.add(bankChoice);
         where.add(numberChoice);
-        Object[] message = { "Écrire la performance « " + perf.getName().trim() + " » (parts et effets) dans la "
-                + "mémoire du SR.", " ", where, replaced, " ",
-                "Le SR n'enregistre que des banques entières : Harmonia relit la banque, y place la performance,",
-                "la renvoie puis vérifie (environ 20 secondes). Memory Protect doit être sur OFF." };
+        Object[] message = { "Écrire " + what + " « " + name + " » dans la mémoire du SR"
+                + (isPatch ? "." : " (parts et effets)."), " ", where, replaced, " ",
+                "Le SR n'enregistre que des banques entières : Harmonia relit la banque, y place " + what + ",",
+                "la renvoie puis vérifie (" + (isPatch ? "environ 30" : "environ 20") + " secondes). Memory Protect doit être sur OFF." };
         if (JOptionPane.showConfirmDialog(this, message, "Write", JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) {
             return;
         }
         WavestationBank bank = (WavestationBank) bankChoice.getSelectedItem();
         int number = (Integer) numberChoice.getValue();
-        String target = itemId(bank.label(), number);
         if (device().isEmpty()) {
-            monitor.log(Direction.INFO, "Write simulé : " + perf.getName().trim() + " → " + target
+            monitor.log(Direction.INFO, "Write simulé : " + name + " → " + itemId(bank.label(), number)
                     + " (lecture de la banque, envoi de la banque, relecture)");
             return;
         }
+        Patch patchCopy = isPatch ? new Patch(patch.toBytes()) : null;
+        Performance perfCopy = isPatch ? null : new Performance(perf.toBytes());
+        runWrite(isPatch, bank, number, name, () -> isPatch
+                ? library.writePatch(device().get(), bank, number, patchCopy)
+                : library.writePerformance(device().get(), bank, number, perfCopy));
+    }
+
+    /** Runs a write through the bank, with its progress, result and the Memory Protect case. */
+    private void runWrite(boolean isPatch, WavestationBank bank, int number, String name,
+            java.util.function.Supplier<java.util.concurrent.CompletableFuture<Boolean>> write) {
+        String target = itemId(bank.label(), number);
         String activity = "write:" + target;
         statusBar.startActivity(activity, "Écriture de " + target);
-        Performance toWrite = new Performance(perf.toBytes());
-        library.writePerformance(device().get(), bank, number, toWrite)
-                .whenComplete((verified, error) -> SwingUtilities.invokeLater(() -> {
-                    statusBar.endActivity(activity);
-                    if (error != null) {
-                        reportError("Write de " + target, error);
-                        JOptionPane.showMessageDialog(this, "L'écriture de " + target + " a échoué : voir le moniteur "
-                                + "MIDI. Memory Protect est-il sur OFF ?", "Write", JOptionPane.ERROR_MESSAGE);
-                        return;
-                    }
-                    try {
-                        store.save(library, bank);
-                    } catch (RuntimeException e) {
-                        // saved again at the end of the session
-                    }
-                    if (verified) {
-                        monitor.log(Direction.INFO, "Écrit et vérifié : " + target + " « " + toWrite.getName().trim()
-                                + " »");
-                        modified = false;
-                        frontPanel.setLed(FrontPanel.Button.WRITE_COMPARE, false);
-                        updateStatus();
-                    } else {
-                        monitor.log(Direction.INFO, "Write de " + target + " : la performance relue diffère de celle "
-                                + "envoyée");
-                        JOptionPane.showMessageDialog(this, "La banque a été envoyée, mais la performance relue en "
-                                + target + " diffère de celle écrite.", "Write", JOptionPane.WARNING_MESSAGE);
-                    }
-                }));
+        write.get().whenComplete((verified, error) -> SwingUtilities.invokeLater(() -> {
+            statusBar.endActivity(activity);
+            if (error != null) {
+                Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause()
+                        : error;
+                reportError("Write de " + target, error);
+                if (cause instanceof BankNotStoredException) {
+                    offerMemoryProtectOff(bank, () -> runWrite(isPatch, bank, number, name, write));
+                } else {
+                    JOptionPane.showMessageDialog(this, "L'écriture de " + target + " a échoué : voir le moniteur MIDI.",
+                            "Write", JOptionPane.ERROR_MESSAGE);
+                }
+                return;
+            }
+            try {
+                store.save(library, bank);
+            } catch (RuntimeException e) {
+                // saved again at the end of the session
+            }
+            if (verified) {
+                monitor.log(Direction.INFO, "Écrit et vérifié : " + target + " « " + name + " »");
+                modified = false;
+                frontPanel.setLed(FrontPanel.Button.WRITE_COMPARE, false);
+                updateStatus();
+            } else {
+                monitor.log(Direction.INFO, "Write de " + target + " : le son relu diffère de celui envoyé");
+                JOptionPane.showMessageDialog(this, "La banque a été envoyée, mais le son relu en " + target
+                        + " diffère de celui écrit.", "Write", JOptionPane.WARNING_MESSAGE);
+            }
+        }));
+    }
+
+    /**
+     * The SR did not store the bank: Memory Protect is most likely on (the SR shows "Writ Prot Err"
+     * and sends nothing back). Explains it, and offers to switch it off (MEM_PROTECT_INTERNAL or
+     * MEM_PROTECT_CARD set to 0) and to try again.
+     */
+    private void offerMemoryProtectOff(WavestationBank bank, Runnable retry) {
+        boolean card = bank == WavestationBank.CARD;
+        Object[] options = { "Désactiver Memory Protect et réessayer", "Annuler" };
+        int answer = JOptionPane.showOptionDialog(this,
+                "Le SR n'a pas enregistré la banque " + bank.label() + ".\n\n"
+                        + "Si son écran affiche « Writ Prot Err », la protection de la mémoire"
+                        + (card ? " de la carte" : " interne") + " est active :\n"
+                        + "MIDI/GLOBAL › page GLOBAL › Memory Protect" + (card ? " (Card)" : " (Internal)")
+                        + " doit être sur OFF.\n\n"
+                        + "Harmonia peut la désactiver (paramètre MEM_PROTECT_" + (card ? "CARD" : "INTERNAL")
+                        + ") et réessayer.\nVous pourrez la réactiver ensuite sur le SR.",
+                "Memory Protect", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+        if (answer != 0 || device().isEmpty()) {
+            return;
+        }
+        device().get().setParameter(card ? Parameter.MEM_PROTECT_CARD : Parameter.MEM_PROTECT_INTERNAL, 0);
+        monitor.log(Direction.INFO, "Memory Protect" + (card ? " (carte)" : "") + " désactivé, nouvel essai d'écriture");
+        retry.run();
     }
 
     private void reportError(String action, Throwable error) {
